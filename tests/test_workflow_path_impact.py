@@ -18,7 +18,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.repo_tooling
 
-LIVE = {"risk", "tls", "charset", "official"}
+LIVE = {"risk", "tls", "charset"}
 
 
 def _filters() -> dict[str, list[str]]:
@@ -86,14 +86,14 @@ def test_workflow_impact_table(name: str) -> None:
     ("path", "expected"),
     [
         ("pycubrid/aio/connection.py", {"code", "risk", "tls", "charset"}),
-        ("pycubrid/compat/__init__.py", {"code", "risk", "official"}),
-        ("pycubrid/protocol.py", {"code", "risk", "tls", "charset", "official"}),
-        ("pycubrid/_prepared_binding.py", {"code", "risk", "charset", "official"}),
+        ("pycubrid/compat/__init__.py", {"code", "risk"}),
+        ("pycubrid/protocol.py", {"code", "risk", "tls", "charset"}),
+        ("pycubrid/_prepared_binding.py", {"code", "risk", "charset"}),
         ("tests/test_tls_matrix_offline.py", {"code", "risk", "tls"}),
-        ("scripts/wait_for_cubrid.py", {"code", "risk", "tooling", "official"}),
+        ("scripts/wait_for_cubrid.py", {"code", "risk", "tooling"}),
         (
             "scripts/compose_release_changelog.py",
-            {"code", "risk", "tooling", "official", "release_tooling"},
+            {"code", "risk", "tooling", "release_tooling"},
         ),
         ("tests/test_compose_release_changelog.py", {"code", "risk", "tooling", "release_tooling"}),
         (".github/workflows/release-please.yml", {"code", "tooling", "release_tooling"}),
@@ -102,7 +102,7 @@ def test_workflow_impact_table(name: str) -> None:
         (".github/ci-wheels/pyyaml-6.0.3-1-py3-none-any.whl", {"code", "risk", "tooling", "site"}),
         ("docs/CI_POLICY.md", {"docs", "site"}),
         ("mkdocs.yml", {"code", "site", "tooling"}),
-        ("scripts/generate_llms_full.py", {"code", "risk", "tooling", "official", "site"}),
+        ("scripts/generate_llms_full.py", {"code", "risk", "tooling", "site"}),
         ("README.md", {"docs"}),
         # The live examples test runs examples/ against CUBRID, so an examples-only PR needs it.
         ("examples/02_crud.py", {"code", "risk"}),

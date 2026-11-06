@@ -6,9 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- **`pycubrid.compat` is removed, in an intentional breaking MINOR release (#1130).**
+  `pycubrid.compat`, `pycubrid.compat.native`, `pycubrid.compat.cubriddb` and
+  `pycubrid.compat.cursors` no longer work: importing any of them raises `ImportError` with a
+  link to the [migration guide](https://github.com/cubrid-lab/pycubrid/blob/main/docs/COMPAT_MIGRATION.md). This follows the `FutureWarning`
+  in 1.17.0 and the withdrawn 1.x guarantee for the 1.8.0 names. Ranges such as
+  `pycubrid>=1.8.0,<2.0` install this release automatically, so pin below it if you still use
+  these namespaces. `pycubrid` and `pycubrid.aio` are unchanged. Renaming alone is not enough:
+  for example Compat started in autocommit and `pycubrid.connect()` does not, so code that never
+  calls `commit()` would lose writes. Some features have no ordinary replacement, including
+  `result_info`, `data_seek`, `row_seek`, `row_tell` and `max_string_len`; the guide lists them. Do not keep reading a result with LOB columns across `commit()`: Compat tolerated it, but an ordinary cursor raises `InterfaceError` once its buffered rows run out, so fetch the rows and read the LOB bytes first ([guide](https://github.com/cubrid-lab/pycubrid/blob/main/docs/COMPAT_MIGRATION.md#large-objects-lobs)).
+
+  **Migration**
+
+  ```python
+  # Before
+  from pycubrid.compat import cubriddb
+
+  conn = cubriddb.connect("CUBRID:localhost:33000:testdb:::", "dba", "")
+
+  # After: pass user and autocommit, because Compat started in autocommit
+  import pycubrid
+
+  conn = pycubrid.connect(
+      host="localhost", port=33000, database="testdb", user="dba", password="", autocommit=True
+  )
+  ```
+
 ### Changed
 
 - **Unused protocol internals removed** — Dead writer helpers, header functions and constants in `pycubrid.packet` and `pycubrid.constants`, plus unread connection state, are gone; these are internal, non-public names and runtime behavior is unchanged ([#1326](https://github.com/cubrid-lab/pycubrid/issues/1326), [PR #1334](https://github.com/cubrid-lab/pycubrid/pull/1334)) by @yeongseon.
+
+### Removed
+
+- **The `pycubrid.compat` namespaces (#1130)** — only an error-only `pycubrid.compat` package
+  remains, so that an import fails with guidance. The official-driver differential lane, its
+  oracle build, its claim fixtures and the upstream scenario ledger went with them. The former
+  contract stays at the `v1.17.0` tag.
 
 ### Fixed
 
@@ -39,8 +75,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Manual Python 3.15 packaging check removed** — The `python-canary.yml` workflow is gone because Python 3.15 is supported and `integration-full.yml` already tests it; the related policy docs and workflow-pin test are updated ([#1331](https://github.com/cubrid-lab/pycubrid/issues/1331), [PR #1336](https://github.com/cubrid-lab/pycubrid/pull/1336)) by @yeongseon.
 
 - Standardize the package publisher as `publish.yml` with job `publish-production` and environment `production`, including release tooling and recovery documentation ([#1313](https://github.com/cubrid-lab/pycubrid/issues/1313)).
-
-- **Official-driver oracle builds with GCC 14 and later** — The differential's CUBRIDdb oracle build now passes two flags that keep GCC 14+ from rejecting the unchanged upstream C source ([#1302](https://github.com/cubrid-lab/pycubrid/issues/1302)) by @yeongseon.
 
 - **Example-only pull requests run the live integration job** — A pull request that changes only `examples/**` now selects the live CUBRID lane, so the example smoke test runs against a real server before merge ([PR #1321](https://github.com/cubrid-lab/pycubrid/pull/1321)) by @yeongseon.
 
