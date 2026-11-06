@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- **The unused FC3 and FC4 packets (#1130)** — `ExecutePacket`, `GetDbParameterPacket` and `PacketWriter.add_cache_time()` had no production caller once Compat was gone, so they left `pycubrid.protocol` and `pycubrid.packet`. Neither module is public, and `executemany(..., prepared=True)` keeps its wire behavior.
+
 ## [1.18.0] - 2026-12-05
 
 ### Upgrade notes
