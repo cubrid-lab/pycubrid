@@ -1270,7 +1270,7 @@ Transactions now retain session settings across normal boundaries. This release 
 
 - `cursor.description.null_ok` now reflects actual nullability. SET, MULTISET and SEQUENCE columns retain their type and decode as collections when enabled, or as raw bytes otherwise. ([#408](https://github.com/cubrid-lab/pycubrid/pull/408), [#410](https://github.com/cubrid-lab/pycubrid/pull/410)) by @yeongseon.
 
-- Batch execution closes the old query handle and clears stale results on failure ([#379](https://github.com/cubrid-lab/pycubrid/pull/379), [#380](https://github.com/cubrid-lab/pycubrid/pull/380)) by @tayfuryldz (first contribution 🎉). Empty `executemany()` also clears stale results ([ffeba8c](https://github.com/cubrid-lab/pycubrid/commit/ffeba8cc7479511d117ca118d66f766df2389941)) by Harsh Raj Singhania.
+- Batch execution closes the old query handle and clears stale results on failure ([#379](https://github.com/cubrid-lab/pycubrid/pull/379), [#380](https://github.com/cubrid-lab/pycubrid/pull/380)) by @tayfuryldz (first contribution 🎉). Empty `executemany()` also clears stale results ([ffeba8c](https://github.com/cubrid-lab/pycubrid/commit/ffeba8cc7479511d117ca118d66f766df2389941)) by @HarshRajSinghania (Harsh Raj Singhania).
 
 - Sync and async cursors reject non-integer `arraysize` values ([#378](https://github.com/cubrid-lab/pycubrid/pull/378)) by @MugdhoAI (first contribution 🎉). Very large integer binds format without an intermediate float conversion ([#382](https://github.com/cubrid-lab/pycubrid/pull/382)) by @varshith84 (first contribution 🎉).
 
