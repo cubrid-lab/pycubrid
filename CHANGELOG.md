@@ -1506,182 +1506,117 @@ This release bounds the memory retained by sync and async cursors while reading 
 
 ## [1.5.1] - 2026-07-18
 
-This maintenance release handles malformed CAS responses safely in synchronous connections and checks LOB write acknowledgments, preventing a partial server write from silently appearing successful.
+Malformed broker replies now retire synchronous connections, and incomplete large-object writes are reported to callers.
 
 ### Fixed
 
-- **Sync `_send_and_receive` parse-error exception parity (#201)** — the sync connection path at `connection.py:_send_and_receive` previously caught only `OSError`, meaning malformed CAS broker responses that raised `struct.error`, `ValueError`, `IndexError`, or `UnicodeDecodeError` would bypass socket cleanup and leave the connection in a dirty state for reuse. The async path at `aio/connection.py:615-621` already handled these. Ported the full exception catch list to the sync path so parse errors now close the socket, mark `_connected = False`, and raise `OperationalError("malformed response from broker")` with the original cause chained. Contributed by @yeongseon.
-- **LOB write server ACK verification (#202)** — `Lob.write()` returned `len(data)` unconditionally without checking whether the server actually wrote all the bytes. Under disk-full / quota-exceeded conditions, the server could write fewer bytes and the caller would never know — silent data truncation. `LOBWritePacket.parse()` now extracts `bytes_written` from the CAS response (the response code doubles as the byte count on success, matching `LOBReadPacket`'s existing pattern). `Lob.write()` compares `bytes_written` against `len(data)` and raises `OperationalError` on mismatch. Contributed by @yeongseon.
+- A malformed synchronous response closes the socket and raises `OperationalError` with the decoding exception as its cause, matching async behavior. ([#205](https://github.com/cubrid-lab/pycubrid/pull/205)) by @yeongseon.
+- `Lob.write()` checks the server's acknowledged byte count and raises `OperationalError` on a short write. ([#205](https://github.com/cubrid-lab/pycubrid/pull/205)) by @yeongseon.
 
 ## [1.5.0] - 2026-05-23
 
-This release documents and CI-checks the 1.x public API compatibility contract, fixes TLS handshake and reconnect behavior, and expands cross-platform and live TLS validation. Parameter binding remains client-side SQL-literal formatting rather than server-side prepared execution; the detailed caveats below remain important.
+Sync and async connections now negotiate TLS with SSL=ON brokers. Reconnects restore explicitly configured autocommit, and lost result sets raise an error instead of silently returning fewer rows.
 
 ### Upgrade notes
 
-- **A fetch after a transparent reconnect now raises `OperationalError` instead of returning fewer rows (#167).** When the broker releases the CAS worker and pycubrid reconnects on its own, a cursor that still has rows waiting on the server loses its server-side result set. Before 1.5.0, `fetchone()`, `fetchmany()` and `fetchall()` then quietly reported the end of the data, so the caller received a short result with no error. From 1.5.0, once the rows already buffered in the cursor are used up, the fetch raises `OperationalError` (`result set lost due to broker reconnect mid-fetch; re-execute the query to continue`). This applies to both `Cursor` and `AsyncCursor`. Commit and rollback keep their previous PEP 249 behavior. If your code reads large result sets across long pauses, catch `OperationalError` and run the query again, or fetch the whole result before the pause. Calling `execute()` or `close()` on the cursor clears the condition. Contributed by @yeongseon.
-
-### Added
-
-- **Session state restoration on transparent reconnect (#167)** — When the broker signals `CAS_INFO_STATUS_INACTIVE` and pycubrid reconnects transparently (matching JDBC's `UClientSideConnection.checkReconnect`), any session setting the caller has **explicitly** set on the connection (currently `autocommit`) is re-sent to the new CAS worker with `SetDbParameterPacket`. Settings the caller never touched stay at the broker default. The `ping(reconnect=True)` recovery path restores the same way. If the restore fails, the connection is torn down and the transport error is chained as `__cause__`. Sync `Connection.ping()` and async `AsyncConnection.ping()` attempt the reconnect and restore at most once per call by @yeongseon.
-- **Mid-fetch reconnect raises `OperationalError` (#167)** — When the broker releases the CAS worker while a cursor still has rows pending on the server, the server-side query handle is no longer valid. `fetchone()`, `fetchmany()` and `fetchall()` raise `OperationalError` (`result set lost due to broker reconnect mid-fetch`) once the buffered rows are exhausted, instead of silently returning a truncated result set. Rows already buffered stay accessible, and `execute()` and `close()` reset the condition. See Upgrade notes by @yeongseon.
-
-### Changed
-
-- **`RELEASE_POLICY.md` added; public API surface is now CI-gated.** The project's previously implicit 1.x semantic-versioning contract is now an explicit, machine-checkable document at the repository root. The CI workflow gains a `compat-check` job that runs `scripts/check_public_api.py` against the committed `api-baseline.json`; any change to the public surface (functions, classes, methods, parameters of `pycubrid.connect`, `pycubrid.aio.connect`, `Connection`, `Cursor`, `AsyncConnection`, `AsyncCursor`, `Lob`, exception classes, and the PEP 249 contract constants `paramstyle`/`apilevel`/`threadsafety`) fails CI unless the developer regenerates the baseline in the same change. Type objects (e.g. `STRING`, `BINARY`) are tracked by presence and type name only, per `RELEASE_POLICY.md` §2 "What the gate does *not* detect". The 1.2.0 minor-release breaking change (removal of `Mapping` parameter style from `_bind_parameters`) is acknowledged in `RELEASE_POLICY.md` §4 as a historical violation rather than silently rewritten. README status line updated from "Beta" to "Stable (1.x)" across English and all five translated READMEs, matching the `Production/Stable` PyPI classifier shipped since 1.0.0. Contributed by @yeongseon.
+- After a reconnect during fetch, buffered rows remain available. Once exhausted, `fetchone()`, `fetchmany()` and `fetchall()` raise `OperationalError`; re-execute the query. `execute()` or `close()` clears the lost-result state. ([#167](https://github.com/cubrid-lab/pycubrid/pull/167)) by @yeongseon.
+- `?` parameters remain client-formatted SQL literals. They do not quote identifiers, expand IN lists or create server-side prepared statements. ([#166](https://github.com/cubrid-lab/pycubrid/pull/166)) by @yeongseon.
 
 ### Fixed
 
-- **Async TLS verification failures now surface promptly on Python 3.10** — On Python 3.10 only, `AsyncConnection` first probes TLS verification on a separate socket to the same endpoint, using the same `SSLContext` and `server_hostname`, immediately before `loop.start_tls()`. Any `ssl.SSLError` surfaces as `OperationalError`, as on 3.11+. This works around a known CPython 3.10 `asyncio` bug (fixed in 3.13/3.14) where `loop.start_tls()` hangs indefinitely on certificate-verification failures. It is a no-op on Python 3.11+; on 3.10 each connect costs one extra TCP round-trip (closes #156) by @yeongseon.
-- **TLS handshake now matches CUBRID's STARTTLS-style upgrade** — both sync and async `connect()` previously wrapped the socket in TLS before any bytes were exchanged, which never worked against a real `SSL=ON` CUBRID broker. The driver now (1) opens a plaintext TCP socket, (2) sends the 10-byte ClientInfoExchange handshake using the SSL magic string `"CUBRS"` (vs `"CUBRK"` for plain), (3) reads the 4-byte broker status (negative codes now raise `OperationalError` instead of silently falling through), (4) reconnects to the redirected CAS worker on `new_connection_port > 0` without re-handshaking (matches upstream JDBC `BrokerHandler.connectBroker`), and (5) upgrades the connection to TLS before sending `OPEN_DATABASE`. The async path uses `loop.start_tls()` for Python 3.10 compatibility. Validated end-to-end against CUBRID 11.4 with `SSL=ON` and a self-signed broker certificate (#154) by @yeongseon.
-- **Exception chaining preserved on async transport timeouts (#167)** — `AsyncConnection` handshake and read timeouts now raise `OperationalError ... from exc` instead of `from None`, so the underlying `asyncio.TimeoutError` stays available as `__cause__` for diagnostics by @yeongseon.
-
-### Performance
-
-- **Native `Connection.ping()` causally validated at application layer** — Tier 2 ORM benchmark in [cubrid-benchmark `2026-04-22_native-ping-hotpath`](https://github.com/cubrid-lab/cubrid-benchmark/tree/main/experiments/orm-overhead/runs/2026-04-22_native-ping-hotpath) (paired same-version A/B vs forced `SELECT 1`, 7 trials, bootstrap 95% CI) confirms native CHECK_CAS ping is **+279.9% throughput** on raw ping_only [+278.0, +283.9] and **+587.8% on SQLAlchemy `checkout_only`** [+581.8, +603.8] with `pool_pre_ping=True`. Performance Loop ping propagation gap closed. Contributed by @yeongseon.
-
-### Documentation
-
-- **Parameter binding contract documented** — new `docs/PARAMETER_BINDING.md` describes the driver-side literal binding for 1.x: the SQL literal used for each Python type, the `escape_string` and `no_backslash_escapes` modes, how placeholders are found around quoted strings, identifiers and comments, and what is not guaranteed (no server-side prepared statements, identifiers are not escaped, no `IN`-clause expansion, exception-message text is not contract). Linked from `README.md` and `docs/index.md`. Contributed by @yeongseon.
-- **TLS and handshake documentation corrected and extended** — fixed factual errors in the protocol, connection and architecture docs (protocol version, OpenDatabase field order, the `MAGIC_STRING_SSL` name, the CAS reconnection diagram), listed the TLS 1.2 minimum in `SUPPORT_MATRIX.md`, added TLS examples, a Transport Security section in `SECURITY.md` and local TLS test instructions in `CONTRIBUTING.md`, and a `make integration-tls` target (#160, #161, #162, #163) by @yeongseon.
-- **Async TLS handshake hang on Python 3.10 documented as a known limitation** — a known CPython asyncio TLS handshake bug on Python 3.10 causes `loop.start_tls()` to hang on certificate-verification failures on 3.10 only (fixed in 3.13/3.14); the docs describe the workaround and the negative-path test is skipped on 3.10 (#156) by @yeongseon.
-- **Reconnect behavior documented** — `docs/CONNECTION.md` lists which session settings are restored on a transparent reconnect and which are not, and corrects the `autocommit` default note: pycubrid sends `auto_commit` with every `PrepareAndExecute`, so the broker's own `CUBRID_AUTO_COMMIT` setting is effectively overridden. `docs/API_REFERENCE.md` documents the `OperationalError` raised by `fetchone`/`fetchmany`/`fetchall` after a reconnect invalidates a partly read result set. Contributed by @yeongseon.
-- **Python 3.10 async-TLS caveat citation corrected** — the upstream issue reference (`gh-142352`) was removed from the READMEs, docs, `SECURITY.md` and source comments because it describes a different `start_tls()` regression on 3.13/3.14/3.15, not the 3.10 certificate-verification hang pycubrid sees. The caveat is now described as a known CPython async-TLS handshake bug on Python 3.10, tracked as pycubrid #156. Contributed by @yeongseon.
+- Send the broker handshake before upgrading to TLS. Default TLS contexts require TLS 1.2 or newer. Python 3.10 async connections probe certificate verification on a second socket, costing one extra connection attempt. ([#154](https://github.com/cubrid-lab/pycubrid/pull/154), [#145](https://github.com/cubrid-lab/pycubrid/pull/145), [#170](https://github.com/cubrid-lab/pycubrid/pull/170)) by @yeongseon.
+- Serialize async connection I/O. After a reconnect, reapply explicitly set autocommit, leave untouched settings at broker defaults and discard the connection if restoration fails. Async transport timeouts preserve the underlying cause. ([#141](https://github.com/cubrid-lab/pycubrid/pull/141), [#167](https://github.com/cubrid-lab/pycubrid/pull/167)) by @yeongseon.
 
 ### CI
 
-- **Cross-platform CI**: offline tests now run on Ubuntu, Windows and macOS (Python 3.10–3.14, 15 combinations). Contributed by @yeongseon.
-- **TLS regressions are caught before merge** — a per-PR `integration-tls` job (Python 3.14 × CUBRID 11.4) runs for changes to the async or sync connection code or the workflows, and `ci-gate` accepts it being skipped when none of those changed (closes #159) by @yeongseon.
-- **TLS readiness probes now verify the broker certificate** — the probes in `integration-full.yml` used to disable hostname and certificate checks and so accepted any endpoint; they now use the verified default context with `CUBRID_TLS_TEST_CA_FILE`, so an untrusted broker certificate fails loudly (closes #157) by @yeongseon.
-- **The expected-skip list now uses the full pytest node id** (`tests/test_aio_ssl_integration.py::test_aio_ssl_handshake_failure`), so renaming the test can no longer hide an unexpected skip (closes #159) by @yeongseon.
-- **Nightly runs provision an `SSL=ON` CUBRID broker automatically** — `integration-full.yml` gains an `integration-tls` job (Python 3.10 and 3.14 × CUBRID 11.4) that enables `SSL=ON` with a self-signed certificate and runs `tests/test_aio_ssl_integration.py`, failing if any TLS test is skipped (closes #147, #155) by @yeongseon.
-
-### Tests
-
-- **Async TLS upgrade and handshake paths covered offline** — new `tests/test_aio_ssl_offline.py` runs 7 mocked tests, with no broker needed, for TLS upgrade argument forwarding (including `server_hostname` and the 10-second default handshake timeout), cleanup when `loop.start_tls()` fails, truncated broker status responses, and async parity for the redirect case that must not repeat the handshake (closes #158) by @yeongseon.
-- **Sync/async lifecycle parity coverage expanded** — integration tests share scenarios across both drivers and cover `ping()`, CAS-inactive reconnect, auto-commit transitions, insert identity helpers, batch rowcount, close ordering, and the `AsyncConnection` `create_lob` `AttributeError` contract (closes #140) by @yeongseon.
-- **Async TLS integration coverage** — new `tests/test_aio_ssl_integration.py` covers live async TLS success, failure, reconnect and shutdown against an explicitly configured TLS-enabled broker (#155) by @yeongseon.
-- **Reconnect and exception-chaining tests** — 12 new tests in `tests/test_network_edge_cases.py` cover `__cause__` chaining on timeouts, session-state restore, mid-fetch `OperationalError` (sync and async) and `CancelledError` propagation when closing async streams (#167). Contributed by @yeongseon.
+- Check the 1.x API against the public baseline and exercise verified broker TLS on CUBRID 11.4 in the designated TLS lanes. ([#165](https://github.com/cubrid-lab/pycubrid/pull/165), [#155](https://github.com/cubrid-lab/pycubrid/pull/155), [#168](https://github.com/cubrid-lab/pycubrid/pull/168)) by @yeongseon.
 
 ## [1.4.0] - 2026-05-13
 
-This release adds **async TLS configuration and transport plumbing**, improves consistency between synchronous and asynchronous implementations, and strengthens type checking. **Working SSL=ON broker TLS was not yet available in this tag:** the transport upgraded too early in the handshake; the v1.5.0 release fixes the broker TLS sequence.
-
-### Added
-
-- **Async TLS options (not yet a working broker handshake)** — `AsyncConnection` accepts `ssl=True`, `ssl=False`, or an `ssl.SSLContext` with `asyncio.open_connection()` streams (#129, #136), but the v1.4.0 implementation starts TLS before the required broker handshake. SSL=ON connections require the corrected v1.5.0 protocol sequence. Contributed by @yeongseon.
-- **`mypy --strict` CI gate** — typecheck job added to CI workflow to enforce strict typing (#130) by @yeongseon.
-- **Sync/async parity integration tests** — expanded test coverage for bytes, datetime, fetch_size, JSON, and edge-case scenarios (#134) by @yeongseon.
-
-### Changed
-
-- **`ConnectionCommonMixin` extracted** — deduplicated ~70% of shared logic between `Connection` and `AsyncConnection` into a common mixin (#133, #135) by @yeongseon.
-- **`CursorParamsMixin` extracted** — eliminated sync/async cursor parameter-handling duplication (#123, #127) by @yeongseon.
-- **Driver-side binding semantics documented** — README, ARCHITECTURE, and PRD updated to clarify that `?` placeholders are interpolated locally, not via server-side prepared statements (#131) by @yeongseon.
-
-### Fixed
-
-- **`fetch_size` validation** — `Connection` and `AsyncConnection` constructors now reject non-positive `fetch_size` values (#132) by @yeongseon.
-- **Dead `backports.zoneinfo` fallback removed** — eliminated unused Python 3.8 compatibility code. Contributed by @yeongseon.
-- **Typed locals in async module** — replaced `str()` coercion with properly typed local variables. Contributed by @yeongseon.
-- **`mypy --strict` errors resolved** — full strict-mode compliance across the codebase. Contributed by @yeongseon.
-- **`asyncio.run()` for Python 3.14** — replaced deprecated `get_event_loop()` usage. Contributed by @yeongseon.
-
-## [1.3.2] - 2026-04-21
-
-This release adds an asynchronous CAS health check and makes the reconnect setting explicit for synchronous and asynchronous ping operations. With `reconnect=False`, ping does not initiate an implicit broker-handoff reconnect.
-
-### Added
-
-- **Native async `AsyncConnection.ping()`** using `CHECK_CAS` (FC=32) for lightweight CAS-level liveness checks, mirroring the sync `Connection.ping()` (#95) by @yeongseon.
-
-### Fixed
-
-- **Sync `Connection.ping(reconnect=False)` now honors broker handoff correctly** — native `CHECK_CAS` runs regardless of `CAS_INFO` status, while `reconnect=False` suppresses implicit broker-handoff reconnect via the new `_send_and_receive(..., allow_reconnect=False)` flag (#70) by @yeongseon.
-
-## [1.3.1] - 2026-04-21
-
-This is a documentation-focused update that makes timing instrumentation, bulk-execution guidance and sync/async capability differences easier to find. No driver runtime or public API change is recorded for this release.
-
-### Documentation
-
-- **Oracle audit fixes completed** — documentation gaps from the Oracle review were closed across the main guides, with no runtime or public API changes in `pycubrid/`. Contributed by @yeongseon.
-- **Driver-level timing hooks documented** — `enable_timing=True` keyword and `PYCUBRID_ENABLE_TIMING` environment variable, `Connection.timing_stats` property, and the `TimingStats` accumulator are now covered in `docs/API_REFERENCE.md` and `docs/PERFORMANCE.md` (closes #16). The implementation has shipped since 1.0.0; this completes the "API documented" acceptance criterion. Contributed by @yeongseon.
-- **Async parity wording clarified** — sync vs. async capability differences are now described consistently, including async-specific wording cleanups in the Korean docs. Contributed by @yeongseon.
-- **`executemany()` guidance expanded** — bulk operation documentation now explains `executemany()` behavior and usage more clearly. Contributed by @yeongseon.
-- **README translations synchronized** — Korean, German, Russian, Chinese, and Hindi READMEs were refreshed to match the current English documentation. Contributed by @yeongseon.
-
-## [1.3.0] - 2026-04-20
-
-This release adds TLS configuration options for synchronous connections and expands network and concurrency tests. **The tagged TLS implementation wraps the socket before the CUBRID broker handshake and does not establish a working TLS session with SSL=ON brokers; this was corrected in v1.5.0.** Async TLS is not supported in v1.3.0. The connection guide also documents the UTF-8-only encoding contract.
+Sync and async clients gain a per-cursor fetch size and safer SQL placeholder handling. Async TLS configuration is available, but SSL=ON brokers require the handshake correction in v1.5.0.
 
 ### Upgrade notes
 
-- **Async TLS limitation** — SSL/TLS for async connections raises `NotSupportedError` — `asyncio.loop.sock_*` APIs reject `SSLSocket`. Neither the synchronous nor asynchronous interface in this release provides a verified working TLS connection to an SSL=ON CUBRID broker. Use a later version containing the v1.5.0 broker-handshake correction for encrypted connections; otherwise async connections remain unencrypted. Tracked for future asyncio integration. Contributed by @yeongseon.
+- Both connection constructors reject non-positive `fetch_size`. Async `ssl=True` and custom `SSLContext` configure the transport but cannot complete the required broker handshake in this tag. ([caa5a65](https://github.com/cubrid-lab/pycubrid/commit/caa5a65dd8e1495218ad4f21d03d12fd7ad012a9), [#136](https://github.com/cubrid-lab/pycubrid/pull/136)) by @yeongseon.
 
 ### Added
 
-- **Sync TLS configuration API introduced (not yet functional end-to-end)** — Added `ssl=True`, `ssl=False`/`None` and custom `ssl.SSLContext` options to `pycubrid.connect()` (#85). On an SSL=ON CUBRID broker, this implementation begins TLS before the initial broker handshake, so encrypted connections are not yet operational. See the v1.5.0 handshake fix. Contributed by @yeongseon.
-- **Reconnect / network edge case test suite** — 17 tests covering connection reset, timeout, broken pipe, partial reads, reconnect-after-failure (#87) by @yeongseon.
-- **Concurrency stress tests** — threaded (16 workers × 25 inserts, 32 readers) and asyncio.gather (16 workers, 32 readers) with own-Connection isolation. Contributed by @yeongseon.
-- **Standalone version check script** — `scripts/check_version.py` AST-based pyproject/`__init__.py` consistency check, replaces fragile inline grep in CI (#88) by @yeongseon.
-- **PyPI classifiers** — `Operating System :: OS Independent`, `Typing :: Typed`, `Programming Language :: Python :: 3 :: Only` (#89) by @yeongseon.
-- **Character encoding documentation** — UTF-8-only contract documented in `docs/CONNECTION.md` (#86) by @yeongseon.
+- Adjust `cursor.fetch_size` for subsequent fetches. Reserved-word and CARDINALITY errors now include diagnostic hints. ([#120](https://github.com/cubrid-lab/pycubrid/pull/120), [3c8e6ba](https://github.com/cubrid-lab/pycubrid/commit/3c8e6ba8c78c5a495bee170458289a49a1772cdb)) by @yeongseon.
 
 ### Fixed
 
-- **PEP 639 license conflict** — removed redundant `License ::` classifier; SPDX `license = "MIT"` is the single source of truth (follow-up #89) by @yeongseon.
-- **`test_ping_reconnect_also_fails` dual-stack fragility** — patches `socket.create_connection` instead of `socket.socket`. Contributed by @yeongseon.
-
-### Documentation
-
-- **Deferred implementation work (#90): Sync/async deduplication** — refactor deferred per Oracle review (high regression risk vs. maintainability gain) by @yeongseon.
-
-## [1.2.0] - 2026-04-19
-
-This release adds opt-in JSON and collection decoding, richer error details, connection health checks and improved sync/async behavior. **Compatibility note:** dictionary-style parameter binding is no longer accepted; use positional `?` parameters and a tuple or list.
-
-### Upgrade notes
-
-- **Positional parameters required** — The internal `_bind_parameters()` path now accepts `Sequence` parameters rather than `Mapping` values. Applications using dictionary-style bindings must switch to positional `?` placeholders and ordered tuple/list parameters before upgrading ([release commit 5f6e255](https://github.com/cubrid-lab/pycubrid/commit/5f6e255a20)) by @yeongseon.
-
-### Added
-
-- **Connection health and error details** — Added `Connection.ping()` using the CAS `CHECK_CAS` operation, plus `errno` and `sqlstate` metadata on `DatabaseError` with an error-to-SQLSTATE mapping table ([commit 3e0a330](https://github.com/cubrid-lab/pycubrid/commit/3e0a3305c8)) by @yeongseon.
-
-- **Opt-in decoded values** — Added `json_deserializer` for JSON values and `decode_collections` for SET, MULTISET and SEQUENCE rather than requiring applications to handle raw wire data. The CAS protocol definition advanced from v7 to v8 ([commit 3e0a330](https://github.com/cubrid-lab/pycubrid/commit/3e0a3305c8)) by @yeongseon.
-
-- **Cursor and network options** — Added `cursor.nextset()`, configurable `fetch_size`, timezone-aware `DATETIMETZ`/`TIMESTAMPTZ` wire decoding and `DATETIMETZ` SQL literal formatting (IANA timezone key when available, UTC offset fallback), `bytearray` parameters alongside `bytes`, async `read_timeout`, IPv4/IPv6 fallback and aligned sync/async binding ([commit f4a31e1](https://github.com/cubrid-lab/pycubrid/commit/f4a31e18f0)) by @yeongseon.
-
-### Fixed
-
-- **Cursor lifecycle and connection handling** — Removed duplicate cursor registration, narrowed best-effort close handling and improved sync timeout behavior and test isolation ([commit f4a31e1](https://github.com/cubrid-lab/pycubrid/commit/f4a31e18f0), [dce902a](https://github.com/cubrid-lab/pycubrid/commit/dce902ada6)) by @yeongseon.
-
-### Security
-
-- **Safer parameter interpolation** — Escapes backslashes and control characters, rejects embedded null bytes, and rejects non-finite floating-point values in formatted parameters. These changes harden SQL literal handling but do not introduce server-side prepared binding ([commits 3e0a330](https://github.com/cubrid-lab/pycubrid/commit/3e0a3305c8), [dce902a](https://github.com/cubrid-lab/pycubrid/commit/dce902ada6)) by @yeongseon.
-
-## [1.1.0] - 2026-04-18
-
-This release adds native `asyncio` database operations without introducing a separate runtime dependency. It also includes opt-in connection timing measurements and protocol memory-use improvements; existing synchronous applications can keep using the regular `pycubrid` API.
-
-### Added
-
-- **Native async connections and queries** — Added `pycubrid.aio.connect()`, `AsyncConnection` and `AsyncCursor` with async context managers, transaction methods, SQL execution, row fetching and iteration. The implementation uses nonblocking `asyncio` socket operations while sharing the existing CAS packet protocol ([commit 2ec57fe](https://github.com/cubrid-lab/pycubrid/commit/2ec57fe8d9e767e9ace12199d662288900e58a81)) by @yeongseon.
-
-- **Optional timing statistics** — `enable_timing=True` or `PYCUBRID_ENABLE_TIMING=1` enables connection-level timing counters for connect, execute, fetch and close through `TimingStats`. Timing is off by default ([commit 0a04866](https://github.com/cubrid-lab/pycubrid/commit/0a04866d3258a974e71da11ee3fe36fef58cdb45)) by @yeongseon.
-
-### Fixed
-
-- **Short CAS type fields** — Corrected parsing of one-byte and two-byte CAS type values as part of the protocol handling improvements ([commit f01ea96](https://github.com/cubrid-lab/pycubrid/commit/f01ea96e50c8fa23f8ee7a82aa757b960c9bd84d)) by @yeongseon.
-
-### Performance
-
-- **Reduce packet allocation overhead** — Updated packet skipping, connection reads, buffer handling and result metadata layout to reduce intermediate allocations; `lastrowid` uses a dedicated insert-ID packet while retaining its integer-or-`None` result contract ([commit f01ea96](https://github.com/cubrid-lab/pycubrid/commit/f01ea96e50c8fa23f8ee7a82aa757b960c9bd84d)) by @yeongseon.
+- Recognize actual `?` placeholders when formatting parameters as SQL literals locally; no server-side binding is introduced. Close sockets on non-OS exceptions during connection setup. ([#117](https://github.com/cubrid-lab/pycubrid/pull/117), [#125](https://github.com/cubrid-lab/pycubrid/pull/125)) by @yeongseon.
 
 ### Tests
 
-- **Async regression coverage** — Added 30 offline tests for the new async connection and cursor functionality ([commit 2ec57fe](https://github.com/cubrid-lab/pycubrid/commit/2ec57fe8d9e767e9ace12199d662288900e58a81)) by @yeongseon.
+- Exercise sync/async parity for bytes, datetime, fetch sizing and JSON. CI now checks strict mypy typing. ([3dfd549](https://github.com/cubrid-lab/pycubrid/commit/3dfd54950afb9a1e59f02cc76a94bcc3e01d7d67), [29ffa2f](https://github.com/cubrid-lab/pycubrid/commit/29ffa2f0405600d96cee1995f1d0efb48466fec2)) by @yeongseon.
+
+## [1.3.2] - 2026-04-21
+
+Async applications can check connection health using the native CAS operation. Both sync and async callers can explicitly suppress reconnects.
+
+### Added
+
+- Use `AsyncConnection.ping()` to check liveness with native `CHECK_CAS`. ([cb39c63](https://github.com/cubrid-lab/pycubrid/commit/cb39c63f45d1abe1cba86551a097373d646e18f4)) by @yeongseon.
+
+### Fixed
+
+- With `reconnect=False`, a broker handoff no longer triggers an implicit reconnect in the ping request path. ([cb39c63](https://github.com/cubrid-lab/pycubrid/commit/cb39c63f45d1abe1cba86551a097373d646e18f4)) by @yeongseon.
+
+## [1.3.1] - 2026-04-21
+
+Documentation now describes timing counters, bulk execution and sync/async differences. The tagged update leaves the driver runtime and public API unchanged.
+
+### Documentation
+
+- Find `enable_timing`, `PYCUBRID_ENABLE_TIMING` and `Connection.timing_stats` in the API and performance guides. ([9f6d69b](https://github.com/cubrid-lab/pycubrid/commit/9f6d69bdada7439b9c07c2634063b24a8f9bf28b)) by @yeongseon.
+- Use the corrected `executemany()` guidance, updated feature support matrix and synchronized Korean, German, Russian, Chinese and Hindi READMEs. ([15d6057](https://github.com/cubrid-lab/pycubrid/commit/15d6057438642e1b4193655affcedcd36cbbecf2), [076fc6f](https://github.com/cubrid-lab/pycubrid/commit/076fc6fc593d9df9ffdf4f78c038d2b8b81eb698), [622b37e](https://github.com/cubrid-lab/pycubrid/commit/622b37ec24689c76a7f9845cc23008e34878dbe7)) by @yeongseon.
+
+## [1.3.0] - 2026-04-20
+
+Sync connections accept TLS configuration, but v1.3.0 cannot establish encrypted sessions with SSL=ON brokers. Use v1.5.0 or a later release containing the corrected broker handshake for TLS.
+
+### Upgrade notes
+
+- Sync TLS starts before the required broker handshake. Async TLS is unsupported and raises `NotSupportedError`; ordinary async connections remain unencrypted. ([#85](https://github.com/cubrid-lab/pycubrid/pull/85)) by @yeongseon.
+
+### Added
+
+- Enable diagnostic logging for connection, cursor and large-object operations, and consult the connection guide for the UTF-8-only encoding contract. ([349d736](https://github.com/cubrid-lab/pycubrid/commit/349d7361fd61723ed4ab96e295e4c2f95fff0acc), [f36cf0c](https://github.com/cubrid-lab/pycubrid/commit/f36cf0ccccd3e5871760fdc15a9d1a048a53644c)) by @yeongseon.
+
+### Tests
+
+- Exercise network failures, reconnects and concurrent workloads using separate connections in threaded and asyncio callers. ([#87](https://github.com/cubrid-lab/pycubrid/pull/87), [19b00fc](https://github.com/cubrid-lab/pycubrid/commit/19b00fc514752a8150ec272c5cae812a06a573e8)) by @yeongseon.
+
+## [1.2.0] - 2026-04-19
+
+Use positional parameters when upgrading. This release adds native connection health checks, richer database errors and opt-in decoding.
+
+### Upgrade notes
+
+- Replace dictionary bindings with ordered tuples or lists for `?` placeholders. Both `execute()` and `executemany()` now reject mappings. ([f4a31e1](https://github.com/cubrid-lab/pycubrid/commit/f4a31e18f03074402f8da36a0b5b6c1ba10b5fe3)) by @yeongseon.
+
+### Added
+
+- Check connection health with `ping()`, inspect `DatabaseError.errno` and `sqlstate`, and opt into decoded JSON and collections. ([3e0a330](https://github.com/cubrid-lab/pycubrid/commit/3e0a3305c86c075256ec1589550b908b3829e424)) by @yeongseon.
+- Use `nextset()`, configurable fetch sizes, timezone-aware values, `bytearray` parameters, async read timeouts and IPv4/IPv6 fallback. ([f4a31e1](https://github.com/cubrid-lab/pycubrid/commit/f4a31e18f03074402f8da36a0b5b6c1ba10b5fe3)) by @yeongseon.
+
+### Security
+
+- Parameters are formatted as SQL literals on the client. Strings escape backslashes and control characters; embedded NUL and non-finite floats are rejected. ([dce902a](https://github.com/cubrid-lab/pycubrid/commit/dce902ada6cbde8cb898546b61e71f717d2c77ea), [3e0a330](https://github.com/cubrid-lab/pycubrid/commit/3e0a3305c86c075256ec1589550b908b3829e424)) by @yeongseon.
+
+## [1.1.0] - 2026-04-18
+
+Applications can run queries using native asyncio sockets or keep the synchronous DB-API. Timing counters are opt-in.
+
+### Added
+
+- Use `pycubrid.aio.connect()`, async transactions, cursors, row iteration and context managers without another runtime dependency. ([2ec57fe](https://github.com/cubrid-lab/pycubrid/commit/2ec57fe8d9e767e9ace12199d662288900e58a81)) by @yeongseon.
+- Enable `TimingStats` with `enable_timing=True` or `PYCUBRID_ENABLE_TIMING=1` to measure connect, execute, fetch and close. ([#54](https://github.com/cubrid-lab/pycubrid/pull/54)) by @yeongseon.
+
+### Performance
+
+- Reduce packet and result metadata allocations, fix short CAS type decoding and retrieve `lastrowid` with the dedicated insert-ID packet. ([#55](https://github.com/cubrid-lab/pycubrid/pull/55)) by @yeongseon.
 
 ## [1.0.0] - 2026-04-11
 
