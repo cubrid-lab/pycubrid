@@ -10,15 +10,15 @@ publication date, draft/prerelease status, or attached asset.
 1. Verify the requested tag's **actual tagged code** and relevant merged
    pull requests/commits. Validate all feature, security, upgrade, migration,
    support, attribution and first-contribution claims in the edited notes.
-2. Finish the version-scoped canonical \`CHANGELOG.md\` PR with final-head CI
+2. Finish the version-scoped canonical `CHANGELOG.md` PR with final-head CI
    and a **genuinely independent review**; record its approved commit SHA.
-3. Use a clean checkout at that exact reviewed \`main\` SHA and authenticate
+3. Use a clean checkout at that exact reviewed `main` SHA and authenticate
    the GitHub CLI with access to read the existing Release.
 4. From repository root, run:
 
-   \`\`\`sh
+   ```sh
    python scripts/reconcile_historical_release_bodies.py --tag v1.17.0
-   \`\`\`
+   ```
 
    This displays the current public/canonical SHA-256 digests and a unified
    diff. Review Release identity, original body, assets and hashes. Make a
@@ -30,9 +30,9 @@ An authorized maintainer must establish a **documented exclusive editing
 window** (no other GitHub UI/API/Actions editor of that Release) and an
 independently approved body-only publication before running the following.
 GitHub's Release PATCH does *not* offer atomic compare-and-swap: the
-\`--exclusive-edit-window\` flag is an operational attestation, not a lock.
+`--exclusive-edit-window` flag is an operational attestation, not a lock.
 
-\`\`\`sh
+```sh
 python scripts/reconcile_historical_release_bodies.py \
   --tag v1.17.0 --apply --approved-body-only --exclusive-edit-window \
   --source-sha <approved-40-character-main-SHA> \
@@ -40,7 +40,7 @@ python scripts/reconcile_historical_release_bodies.py \
   --expected-remote-sha256 <dry-run-public-body-sha256> \
   --expected-canonical-sha256 <reviewed-extraction-sha256> \
   --backup-dir <secure-durable-backup-directory>
-\`\`\`
+```
 
 The tool refuses an unexpected source HEAD, dirty checkout, absent Release,
 wrong tag or release ID, draft/prerelease, missing approval/digests/backup,
