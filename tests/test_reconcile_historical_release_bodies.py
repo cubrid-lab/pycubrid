@@ -64,6 +64,7 @@ def args(tmp_path, **changes):
 def test_rejects_non_stable_tag_before_any_api(tmp_path, monkeypatch) -> None:
     def fail(tag):
         pytest.fail("Invalid tag must not reach the source extractor")
+
     monkeypatch.setattr(MODULE, "canonical_body", fail)
     with pytest.raises(ValueError, match="stable vX"):
         MODULE.run(args(tmp_path, tag="v1.17.1-rc.1", apply=False))
