@@ -978,169 +978,21 @@ This release adds Python 3.15 support (standard GIL builds only; `requires-pytho
 
 ## [1.10.0] - 2026-10-08
 
-This release requires **Python 3.11 or later**. Python 3.10 applications remain on the 1.9.x line until their interpreter is upgraded; the release also removes a Python 3.10-only TLS workaround and updates async deadline, documentation and CI behavior.
+This release requires Python 3.11 or later. Applications on Python 3.10 must upgrade their interpreter before moving beyond the 1.9.x line.
 
 ### Upgrade notes
 
-- **Python 3.11 or newer is required (#684).** Python 3.10 reached upstream end
-  of life on 2026-10-01 and its retirement was announced in 1.9.0. On Python 3.10
-  `pip` keeps installing 1.9.x, the last line that supports it; only the latest
-  release line receives fixes, so 1.9.x gets no further releases. Upgrade Python,
-  recreate your virtual environment and validate your application before upgrading. ([#708](https://github.com/cubrid-lab/pycubrid/pull/708)) ([5b3d9ec](https://github.com/cubrid-lab/pycubrid/commit/5b3d9ecfe8632c5194d1201e9540e4fdf8b8d98e)) by @yeongseon.
+- **Python 3.10:** pip continues to select 1.9.x for Python 3.10. That line receives no further fixes. Recreate the virtual environment and validate the application on Python 3.11 or newer before upgrading pycubrid. ([#708](https://github.com/cubrid-lab/pycubrid/pull/708)) by @yeongseon.
 
 ### Changed
 
-- **The Python 3.10-only async TLS preflight probe is removed (#685)** —
-  `AsyncConnection` no longer carries the blocking certificate-verification probe
-  that ran before `loop.start_tls()` on Python 3.10 (#156). It already returned
-  immediately on Python 3.11 and newer, so nothing changes there: the async TLS
-  upgrade, its handshake bound and its error surface are the same. The private
-  helpers `_maybe_probe_tls_verification`, `_probe_tls_verification_sync` and
-  `_recv_exact_sync` are gone with their Python 3.10-only tests. Contributed by @yeongseon.
-- **Async deadlines handle the built-in `TimeoutError` and keep
-  `asyncio.wait_for()` (#687, #744)** — the async TCP connect, connect handshake
-  and request deadlines catch the built-in `TimeoutError` (`asyncio.TimeoutError`
-  is the same class since Python 3.11). They stay `asyncio.wait_for()` calls
-  rather than `asyncio.timeout()` blocks while Python 3.11.0–3.11.2 are
-  supported: there, a `timeout()` block entered by a task that was already
-  cancelled (for example cleanup after a caught `CancelledError`) re-raises
-  `CancelledError` instead of `TimeoutError` when it expires
-  ([python/cpython#102780](https://github.com/python/cpython/issues/102780),
-  fixed in 3.11.3), so a driver deadline would have surfaced as a cancellation
-  instead of `OperationalError`. Behavior is the same as 1.9.x: a driver deadline
-  raises `OperationalError` with the same messages, a transport-raised
-  `TimeoutError` is still a socket failure that retires the session, a
-  `TimeoutError` from a callback after a complete reply still propagates
-  unchanged, and a new caller cancellation still raises `asyncio.CancelledError`
-  after retiring the session. `None` means no deadline. Zero keeps its
-  `wait_for()` meaning: the fresh, not-yet-started operation is cancelled before
-  it runs, so `connect_timeout=0` fails before the TCP connect is attempted and
-  `read_timeout=0` fails before any handshake bytes are sent, both with
-  `OperationalError`. ([#754](https://github.com/cubrid-lab/pycubrid/pull/754)) ([1a44790](https://github.com/cubrid-lab/pycubrid/commit/1a44790cd5e3a6c37357fa42783ef86533106fab)) Contributed by @yeongseon.
-- **Ruff and mypy target Python 3.11 (#688)** — `target-version = "py311"` and
-  `python_version = "3.11"` in `pyproject.toml`, matching the minimum supported
-  version. The rule selection is unchanged and no source needed a fix. Contributed by @yeongseon.
-
-### Removed
-
-- **Python 3.10 support (#684)** — `requires-python` is `>=3.11` and the 3.10
-  classifier is gone. CI no longer tests 3.10: the oldest integration pair is
-  Python 3.11 × CUBRID 10.2, the full matrix covers Python 3.11–3.14 and the TLS
-  lanes run on 3.11 and 3.14. No driver behavior changes on Python 3.11 or newer. Contributed by @yeongseon.
+- **Async TLS:** Removed the certificate preflight used only on Python 3.10. Supported Python versions keep their existing TLS handshake and verification behavior. ([#736](https://github.com/cubrid-lab/pycubrid/pull/736)) by @yeongseon.
+- **Async timeouts:** Connect, handshake and request deadlines retain `asyncio.wait_for()` so timeout and cancellation handling continues to work on Python 3.11.0–3.11.2. ([#754](https://github.com/cubrid-lab/pycubrid/pull/754)) by @yeongseon.
 
 ### Documentation
 
-- **License inventory check tolerates exact-pin bumps (#771 follow-up)** —
-  `tests/test_third_party_licenses.py` now checks exact `==` dev pins for
-  presence only, so a Dependabot bump such as `ruff==0.16.11` no longer fails
-  the repository-tooling tests until `THIRD_PARTY_LICENSES.md` is regenerated;
-  declared ranges (e.g. `mutmut>=3.8,<4`) are still enforced, and the reviewed
-  docutils row must keep its "Needs review" category. Contributed by @yeongseon.
-- **Reproducible third-party license inventory (#735)** — `THIRD_PARTY_LICENSES.md`
-  is regenerated from fresh `.[dev]` and `.[mutation]` environments at a recorded
-  commit, Python and OS by the new standard-library
-  `scripts/generate_third_party_licenses.py`. MPL-2.0 packages (`certifi`,
-  `hypothesis`, `pathspec`) are now classified separately from permissive
-  licenses instead of under a blanket "no copyleft" statement, GPL-family
-  metadata and any partly unrecognised license expression are flagged for review
-  (docutils is resolved from its own `COPYING`),
-  and the document separates what pycubrid uses from what it distributes. The
-  Windows-only `tzdata` runtime dependency stays explicit.
-  `tests/test_third_party_licenses.py` fails when a declared dependency is missing,
-  a recorded version falls outside its declared range, or a row's category
-  disagrees with the generator. No runtime change. ([#771](https://github.com/cubrid-lab/pycubrid/pull/771)) ([aacb5b5](https://github.com/cubrid-lab/pycubrid/commit/aacb5b588be7a15f4126a76a20f77334828fd5a4)) Contributed by @yeongseon.
-- **The README and quickstart state Python 3.11 or later (#699)** — the
-  requirement lines, the supported range (3.11–3.14) and the FAQ answer in
-  `README.md` and `docs/README.ko.md`, and the prerequisites in
-  `docs/quickstart.md` and `docs/ko/quickstart.md`. The Python 3.10 retirement
-  notice in both READMEs now describes the requirement as in effect from 1.10.0. ([#739](https://github.com/cubrid-lab/pycubrid/pull/739)) ([27e35be](https://github.com/cubrid-lab/pycubrid/commit/27e35be9eee6518c1c673e51195fa25954dd5da4)) Contributed by @yeongseon.
-- **Python 3.10 async TLS probe guidance is removed (#686)** — the preflight
-  probe is gone (#685), so the README, `SECURITY.md`, the connection, protocol,
-  development, example, API, PRD and support-matrix pages and their Korean
-  counterparts no longer describe it or the Python 3.10 `start_tls()` hang it
-  worked around. The troubleshooting section "Async TLS Handshake Hangs on
-  Python 3.10" is deleted, with the links to it in the translated READMEs; the
-  sync driver's Python 3.10 `wrap_socket()` reset note goes with it. ([#737](https://github.com/cubrid-lab/pycubrid/pull/737)) ([4df5db0](https://github.com/cubrid-lab/pycubrid/commit/4df5db0331c2072440d22b0b08ed20323ecaec93)) Contributed by @yeongseon.
-- **In-page links work on the documentation site (#728)** — the site used the
-  default heading slugifier, which drops non-ASCII characters, so Korean
-  headings got ids such as `_2` and every Korean table of contents entry was
-  dead; English links written for GitHub's slugs (`#tls--ssl`) missed as well
-  (198 broken anchors). `mkdocs.yml` now uses the Unicode-aware slugifier from
-  `pymdown-extensions`, the two anchors that were still wrong are fixed, and
-  `validation.links.anchors: warn` makes the strict build fail on a new broken
-  anchor. ([#729](https://github.com/cubrid-lab/pycubrid/pull/729)) ([c2a4f1d](https://github.com/cubrid-lab/pycubrid/commit/c2a4f1db875c65a3c497daf6427711d643401dec)) Contributed by @yeongseon.
-- **Korean pages reviewed against the English wording (#726)** — the structure
-  check cannot see a missing or outdated sentence. A sentence-level review of
-  seven Korean guides corrected 72 passages: `API_REFERENCE` (21, including the
-  missing `Lob.read()` paragraph on repeated `LOB_READ` round-trips),
-  `UPSTREAM_COMPATIBILITY` (20), `DEVELOPMENT` (13, including the async TLS
-  matrix tests), `PROTOCOL` (8), `PARAMETER_BINDING` (6, replacing an outdated
-  description of escape-mode negotiation), `TROUBLESHOOTING` (4) and
-  `CONNECTION` (2). The translations of `PRD` and `PREPARED_BINDING_DESIGN`
-  added in this release were reviewed the same way (1 and 15 corrections,
-  mostly literal renderings that read ambiguously). The banner on every Korean
-  page now says CI checks the structure. English is unchanged. ([#727](https://github.com/cubrid-lab/pycubrid/pull/727)) ([ed6e7d9](https://github.com/cubrid-lab/pycubrid/commit/ed6e7d934e2931ebd286761e5b9a69e327ce9db9)) Contributed by @yeongseon.
-- **PRD no longer quotes figures that every release makes false (#724)** —
-  `docs/PRD.md` said version 1.8.0, "770 offline tests / 811 total", "97.29%
-  coverage", "10 modules", "6 guide files" and "release workflow on tag". The
-  version, test and coverage figures now link to PyPI, the test tree and
-  Codecov, the per-file test counts are dropped, and the release row describes
-  the release-PR flow. The documentation home page states SQLAlchemy 2.0–2.1 for
-  sqlalchemy-cubrid, as that project does. English and Korean. ([#725](https://github.com/cubrid-lab/pycubrid/pull/725)) ([8a3304b](https://github.com/cubrid-lab/pycubrid/commit/8a3304bc7acebeb4368e24d3275940e6ef3839ed)) Contributed by @yeongseon.
-- **PRD and the typed CAS binding design are available in Korean (#715)** —
-  `docs/ko/PRD.md` and `docs/ko/PREPARED_BINDING_DESIGN.md` are added, both PRD
-  pages join the site navigation, and the Korean home page and CI policy carry
-  the same translation header as the other Korean pages. With these, every
-  document under `docs/` has a Korean counterpart and the structure check has no
-  exception left. ([#722](https://github.com/cubrid-lab/pycubrid/pull/722)) ([328720d](https://github.com/cubrid-lab/pycubrid/commit/328720d4044d53db8288f95f74f8f9e5894b6a36)) Contributed by @yeongseon.
-- **Korean documentation home page and one Korean navigation section (#714)** —
-  `docs/ko/index.md` is the Korean landing page, linked from the English home
-  page and back. The Korean guides were spread over three navigation groups;
-  they are now one "한국어" section with the same grouping as the English
-  navigation, and every Korean page is reachable from it. ([#720](https://github.com/cubrid-lab/pycubrid/pull/720)) ([73e4ea7](https://github.com/cubrid-lab/pycubrid/commit/73e4ea756a1efda3d09e43e22b6ff13aa585174a)) Contributed by @yeongseon.
-- **Korean support matrix and CI policy match the English documents (#713)** —
-  `docs/ko/SUPPORT_MATRIX.md` gains the CI matrix table, the "Server Behavior
-  Differences Between CUBRID Versions" table and the unknown-option row, and
-  loses a Korean-only closing section; `docs/ko/CI_POLICY.md` is a full
-  translation instead of a summary. Both CI policy pages are in the site
-  navigation. The full-integration count in the support matrix is corrected to
-  16 (four Python versions × four CUBRID versions) in both languages. ([#719](https://github.com/cubrid-lab/pycubrid/pull/719)) ([66e2c5e](https://github.com/cubrid-lab/pycubrid/commit/66e2c5e346c3f270bff3cfc0c0b2797648bccc2a)) Contributed by @yeongseon.
-- **Korean connection, development and troubleshooting guides are in sync again
-  (#712)** — four sections existed only in English: unknown connection options
-  (`docs/ko/CONNECTION.md`), "Connection Option Has No Effect"
-  (`docs/ko/TROUBLESHOOTING.md`), and the backslash-escape-mode pin and mutation
-  testing (`docs/ko/DEVELOPMENT.md`). They are translated; the English text is
-  unchanged. ([#718](https://github.com/cubrid-lab/pycubrid/pull/718)) ([16a0665](https://github.com/cubrid-lab/pycubrid/commit/16a06659597ea9a93b899291a480d0a2e1050d8b)) Contributed by @yeongseon.
-- **`get_error_description()` is documented, and the Korean API reference is
-  complete again (#711)** — `docs/API_REFERENCE.md` covered every public name
-  except `pycubrid.get_error_description`; it now has its own section in English
-  and Korean. The Korean reference also gains the sections it was missing:
-  unknown connection options, `UnknownConnectionOptionWarning`, the native
-  prepared example and the wrapper cursor's `next()` alias (also added to the
-  English text). No behavior change. ([#717](https://github.com/cubrid-lab/pycubrid/pull/717)) ([221339e](https://github.com/cubrid-lab/pycubrid/commit/221339eec34912ec0a0adec665673a25541fccdf)) Contributed by @yeongseon.
-
-**Additional commit references (generated at release time):**
-
-* **agents:** align contributor ownership and good-first-issue guardrails ([#752](https://github.com/cubrid-lab/pycubrid/issues/752)) ([fb3da8c](https://github.com/cubrid-lab/pycubrid/commit/fb3da8c94b86cf1ad576989f84c6ba465b9e0894)), closes [#743](https://github.com/cubrid-lab/pycubrid/issues/743) by @yeongseon.
-* **ci:** correct what enable-cache auto does on the release path ([#764](https://github.com/cubrid-lab/pycubrid/issues/764)) ([e0e475b](https://github.com/cubrid-lab/pycubrid/commit/e0e475b62741f22a3d6deeed56c7e8ba1cbf3007)), closes [#759](https://github.com/cubrid-lab/pycubrid/issues/759) by @yeongseon.
-
-### Tests
-
-- **CI fails when a Korean document drifts from its English source (#716)** —
-  `scripts/check_docs_translation.py` compares every `docs/<name>.md` with
-  `docs/ko/<name>.md` and fails on a missing Korean file or a different number
-  of headings (levels 2-4), fenced code blocks or table rows; the lint job runs
-  it on every event. Until now only README drift was checked, and six guides
-  had drifted unnoticed. Documents that are deliberately English-only are
-  listed in the script with a reason. The check compares structure, not wording. Contributed by @yeongseon.
-- **The official-driver differential lane runs on Python 3.11 (#683)** — the
-  pinned CUBRIDdb oracle (cubrid-python `e75ec36`, CCI `7d1eb8f`) was built and
-  compared on Python 3.10 only. The `official-differential` job in `ci.yml` and
-  `integration-full.yml`, the claims fixture and the generated compatibility
-  summaries now use Python 3.11, so the lane no longer depends on the
-  interpreter that 1.10.0 retires. Claims, source pins and the required servers
-  (10.2 and 11.4) are unchanged; earlier evidence recorded on Python 3.10.12
-  stays in `docs/UPSTREAM_COMPATIBILITY.md` as history. Contributed by @yeongseon.
+- **Documentation site:** In-page links resolve against the generated headings. Translation checks now detect structural drift between English and Korean documents. ([#729](https://github.com/cubrid-lab/pycubrid/pull/729), [#721](https://github.com/cubrid-lab/pycubrid/pull/721)) by @yeongseon.
+- **Licenses:** The third-party inventory documents how to regenerate the dependency license list. ([#771](https://github.com/cubrid-lab/pycubrid/pull/771)) by @yeongseon.
 
 ## [1.9.0] - 2026-10-04
 
@@ -1423,20 +1275,20 @@ Added).
 
 ## [1.7.1] - 2026-09-18
 
-This maintenance release fixes silent truncation when reading large LOB values and expands the documentation with Korean pages and a reorganized site. Callers using `Lob.read(n)` now receive the requested bytes up to end-of-LOB rather than a silently short first broker packet.
+Large LOB reads now continue across broker packets instead of returning a silently truncated value.
 
 ### Fixed
 
-- **`Lob.read(n)` no longer silently truncates large reads (#362)** — the CUBRID broker caps each `LOB_READ` response at a fixed size (~81908 bytes), so a single request returned a short buffer for any LOB larger than that, with no error (silent partial-read data loss). `Lob.read` now loops, advancing the offset by the bytes the broker actually returned, until the full requested length is collected or the broker signals end-of-LOB. As a side benefit, `read(0)` now short-circuits with no server round-trip (previously it triggered a server-side transaction abort) by @yeongseon.
+- **LOBs:** `Lob.read(n)` advances by the bytes actually returned until it collects the requested length or reaches end-of-LOB. A zero-length read returns immediately. ([#364](https://github.com/cubrid-lab/pycubrid/pull/364)) by @yeongseon.
 
 ### Documentation
 
-- **Demo GIF embedded in README** — auto-generated terminal demo showing pip install → connect → query → zero dependencies. Rendered from `demos/pycubrid-demo.json` via `demos/render_gif.py`. Contributed by @yeongseon.
-- **Korean translations of 13 documentation pages (#317, #318)** — added Korean pages under `docs/ko/`: quickstart, connection guide, examples and FAQ; parameter binding, type system, CAS protocol and API reference; support matrix, architecture, performance guide, development guide and troubleshooting. The pages are reachable from the documentation site navigation. Keeping them in sync with the English pages is advisory, while the `README.ko.md` sync check remains a hard gate. Documentation only; no code or runtime behavior change. Contributed by @yeongseon.
-- **Korean/multi-language docs governance** — every `docs/README.<lang>.md` translation now carries a sync marker, and docs-sync gained a `translation-sync` job that fails a PR when `README.md` changes without any translation changing (escape hatch: the `translations-deferred` label) by @yeongseon.
-- **Docs site information architecture unified across the ecosystem** — nav reorganized to the shared six-tab skeleton (Home / Getting Started / Usage / Reference / Operations / Project), the five README translations (ko/de/hi/ru/zh) are now reachable via Project → Translations (previously URL-only), palette unified to blue with search-suggest, and the homepage gains an Ecosystem section linking the three sibling sites. Contributed by @yeongseon.
-- **CUBRID server license relationship documented; copyright notice unified (#309)** — `docs/ARCHITECTURE.md` gains a section stating the verified upstream licensing (server engine Apache-2.0, APIs/connectors BSD per CUBRID's `COPYING`; the often-cited GPL v2+ no longer applies) and that pycubrid is an independent wire-protocol client with no server code included or linked. `THIRD_PARTY_LICENSES.md` carries the same one-paragraph statement. LICENSE/NOTICE copyright lines now read `Yeongseon Choe, Gyeongjun Paik` (2025-2026), reflecting the two primary authors. Contributed by @yeongseon.
-- **Added `THIRD_PARTY_LICENSES.md`** — pip-licenses-generated inventory of the development toolchain's licenses. pycubrid itself has zero runtime dependencies, so nothing in the table ships in the wheel. Documentation only. Contributed by @yeongseon.
+- **Korean guides:** Thirteen Korean pages cover setup, binding, operations and the API. The documentation site links to the translated material. ([#318](https://github.com/cubrid-lab/pycubrid/pull/318)) by @yeongseon.
+- **Licensing:** The documentation clarifies the relationship between the driver and the CUBRID server license. ([#310](https://github.com/cubrid-lab/pycubrid/pull/310)) by @yeongseon.
+
+### CI
+
+- **Release assets:** The release workflow attaches an SPDX software bill of materials. ([#307](https://github.com/cubrid-lab/pycubrid/pull/307)) by @yeongseon.
 
 ## [1.7.0] - 2026-09-02
 
@@ -1476,33 +1328,35 @@ This release expands DB-API connection compatibility, LOB lifecycle safeguards, 
 
 ## [1.6.2] - 2026-08-06
 
-This patch release hardens outgoing serialization and incoming numeric parsing, fixes direct async autocommit initialization and rejects non-finite Decimal parameters consistently.
+Directly constructed async connections honor autocommit, and numeric and serialization failures now surface through DB-API exceptions.
 
 ### Fixed
 
-- **Write-path serialization overflow now raises `DataError`, not raw `struct.error` (#223)** — `_send_and_receive` (sync) and `_do_send_and_receive` (async) called `packet.write(self._cas_info)` inside a block that only caught `OSError`. An oversized outbound value (e.g. a huge LOB offset/length, or a large `executemany` batch) trips `struct.pack`'s int32 range check and raised a bare `struct.error`, escaping the PEP 249 contract entirely — the write-side counterpart of the parse-side hardening already done in #201/#205. Both `packet.write()` call sites now catch `struct.error` and raise `DataError("parameter value too large to serialize into CAS request")`; since nothing was sent to the socket yet, the connection is left open and usable rather than torn down. Contributed by @yeongseon, co-authored by @paikend.
-- **`AsyncConnection(autocommit=True)` no longer silently dropped (#224)** — constructing `AsyncConnection` directly (bypassing the `pycubrid.aio.connect()` factory) with `autocommit=True` swallowed the flag into `**kwargs` with no error and no effect, unlike sync `Connection`, which has always accepted `autocommit` in its own constructor. `AsyncConnection.__init__` now accepts a keyword-only `autocommit: bool = False` parameter, applied via `await self.set_autocommit(True)` the first time `connect()` completes. The `pycubrid.aio.connect()` factory no longer needs its own separate `set_autocommit()` call — `autocommit` just flows straight through to the constructor now. Contributed by @yeongseon, co-authored by @paikend.
-- **`Decimal('NaN')`/`Decimal('Infinity')` now rejected like their `float` equivalents (#225)** — `format_parameter()`'s `Decimal` branch returned `str(value)` unconditionally, before ever reaching the NaN/Inf guard that already protects the `int`/`float` branch below it. A `Decimal('NaN')` or `Decimal('Infinity')` parameter was silently formatted as the bare token `NaN`/`Infinity` and sent straight to the server instead of raising the documented `ProgrammingError("nan and inf are not supported by CUBRID")`. The `Decimal` branch now checks `value.is_nan() or value.is_infinite()` first. Contributed by @yeongseon, co-authored by @paikend.
-- **NUMERIC field parsing no longer leaks `decimal.InvalidOperation` (#231)** — `PacketReader._parse_numeric` constructed a `Decimal` straight from the wire string with no guard. An empty or corrupt NUMERIC field raised `decimal.InvalidOperation` (an `ArithmeticError`, not a `ValueError`), slipping past the malformed-response handlers in both sync and async `_send_and_receive`. This left the socket open and desynced for reuse. `_parse_numeric` now catches `InvalidOperation` and re-raises as `ValueError`, so parse errors flow through the existing handler: socket closed, `_connected = False`, `OperationalError` raised with cause chained. Contributed by @yeongseon.
-- **CI lint now uses pinned ruff version (#236)** — the lint job used `pip install ruff` (unpinned), which installed the latest ruff. When ruff 0.16.x introduced new rules, every PR started failing lint. Now installs from `.[dev]` extras to match the pinned `ruff==0.15.22` in `pyproject.toml`. Contributed by @yeongseon.
+- **Async connections:** `AsyncConnection(autocommit=True)` applies the setting when the connection opens. ([#236](https://github.com/cubrid-lab/pycubrid/pull/236)) by @yeongseon and @paikend.
+- **Request encoding:** An outbound value too large for the CAS packet raises `DataError` before transmission. The connection remains usable. Non-finite Decimal parameters are rejected consistently with non-finite floats. ([#236](https://github.com/cubrid-lab/pycubrid/pull/236)) by @yeongseon and @paikend.
+- **Numeric results:** Malformed NUMERIC fields no longer expose a raw `decimal.InvalidOperation` exception. ([#236](https://github.com/cubrid-lab/pycubrid/pull/236)) by @yeongseon and @paikend.
+
+### Security
+
+- **Stored procedures:** Sync and async `callproc()` validate procedure names before constructing a CALL statement. Invalid names raise `ProgrammingError`. ([#222](https://github.com/cubrid-lab/pycubrid/pull/222)) by @yeongseon, co-authored by Sean (as credited in the merge commit).
 
 ## [1.6.1] - 2026-07-18
 
-This patch release surfaces per-statement errors in batch execution and rejects invalid or oversized broker response lengths before allocating a response buffer.
+Sync and async batch execution now reports statement failures. Broker response sizes are checked before the driver allocates a buffer.
 
 ### Fixed
 
-- **`executemany()` batch error handling (#186)** — `executemany_batch()` in both sync `Cursor` and `AsyncCursor` consumed `packet.results` but never checked `packet.errors`, silently swallowing per-statement batch failures. Partial failures (e.g. one INSERT in a batch of 10 hits a unique constraint violation) were invisible to the caller — data integrity risk. Now raises the first batch error using the same CAS error code dispatch as `protocol._raise_error()` (PR #208), mapping to the correct PEP 249 exception class (IntegrityError, ProgrammingError, OperationalError, etc.) by @yeongseon.
-- **DATA_LENGTH broker response validation (#188)** — `_send_and_receive()` in both sync `Connection` and `AsyncConnection` unpacked the 4-byte `DATA_LENGTH` header and immediately allocated `bytearray(data_length)` without bounds checking. A malformed or hostile broker response with a negative value would raise a raw `ValueError` from `bytearray()`, and an oversized value could trigger unbounded memory allocation (OOM). Added `_validate_data_length()` that rejects negative values and values exceeding `DataSize.MAX_PACKET_SIZE` (256 MiB) with a clean `OperationalError`, applied at both the handshake and main send/receive paths. Contributed by @yeongseon.
+- **Batch writes:** `executemany_batch()` raises the first failed statement’s DB-API exception so partial failures are visible to the caller. ([#209](https://github.com/cubrid-lab/pycubrid/pull/209)) by @yeongseon.
+- **Broker responses:** The handshake and normal request paths reject negative lengths and responses over 256 MiB with `OperationalError`. ([#209](https://github.com/cubrid-lab/pycubrid/pull/209)) by @yeongseon.
 
 ## [1.6.0] - 2026-07-18
 
-This release bounds the memory retained by sync and async cursors while reading large results, and classifies broker errors using CAS error codes rather than relying mainly on message text.
+Streaming a large result now keeps only the current fetch batch in the cursor. Applications also receive more consistent DB-API exception types across broker versions.
 
 ### Fixed
 
-- **Cursor memory bounding for large result sets (#203, PR #207)** — both sync `Cursor` and `AsyncCursor` previously accumulated the entire result set in `_rows` via `_rows.extend(packet.rows)` on every server fetch. Iterating a 10K-row result set via `fetchone()` would buffer all 10K rows in memory even though only one row was needed at a time. Fixed by decoupling the server-side fetch position (`_fetched_count`, tracking total rows received) from the local buffer cursor (`_row_index`, indexing into `_rows`). `_fetch_more_rows()` now REPLACES the buffer with the new batch instead of extending it, keeping memory bounded by the configurable `fetch_size` (default 100). `fetchall()` additionally clears the buffer after consuming all rows. This fixes a latent dual-purpose bug where `_row_index` was used both as buffer index AND server fetch position, which would have caused infinite re-fetching if any naive trim scheme had been applied. Contributed by @yeongseon.
-- **CAS error code dispatch (#204)** — `_raise_error()` in `protocol.py` previously classified exceptions by text substring matching (looking for keywords like "unique", "syntax", "duplicate" in the error message). This was fragile across CUBRID versions. Replaced with deterministic CAS error code dispatch: `CAS_ERROR_TO_EXCEPTION` mapping in `error_codes.py` maps 16 specific codes to the correct PEP 249 exception class (IntegrityError, ProgrammingError, OperationalError, InternalError, DataError). Text heuristics are now only used as a fallback for code -1 (ER_DBMS passthrough), where CAS wraps server-engine errors with a generic code. Also fixed a duplicate `return error_message` statement in `_add_error_hints()`. Contributed by @yeongseon.
+- **Sync and async cursors:** Iteration releases consumed batches and advances the server fetch position separately. The driver's buffer is bounded by the configured fetch size. Calling `fetchall()` still returns all remaining rows to the caller. ([#207](https://github.com/cubrid-lab/pycubrid/pull/207)) by @yeongseon.
+- **Error handling:** Known CAS error codes select the corresponding DB-API exception. The generic DBMS error code still uses message text where the code alone cannot distinguish the failure. ([#208](https://github.com/cubrid-lab/pycubrid/pull/208)) by @yeongseon.
 
 ## [1.5.1] - 2026-07-18
 
