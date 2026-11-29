@@ -1578,7 +1578,7 @@ Sync connections accept TLS configuration, but v1.3.0 cannot establish encrypted
 
 ### Upgrade notes
 
-- Sync TLS starts before the required broker handshake. Async TLS is unsupported and raises `NotSupportedError`; ordinary async connections remain unencrypted. ([#85](https://github.com/cubrid-lab/pycubrid/pull/85)) by @yeongseon.
+- Sync TLS starts before the required broker handshake. Async TLS is unsupported and raises `NotSupportedError`; ordinary async connections remain unencrypted. ([3a552f1](https://github.com/cubrid-lab/pycubrid/commit/3a552f1d0f9ee51b8b14a88635fb02edd5d8d892)) by @yeongseon.
 
 ### Added
 
@@ -1586,7 +1586,7 @@ Sync connections accept TLS configuration, but v1.3.0 cannot establish encrypted
 
 ### Tests
 
-- Exercise network failures, reconnects and concurrent workloads using separate connections in threaded and asyncio callers. ([#87](https://github.com/cubrid-lab/pycubrid/pull/87), [19b00fc](https://github.com/cubrid-lab/pycubrid/commit/19b00fc514752a8150ec272c5cae812a06a573e8)) by @yeongseon.
+- Exercise network failures, reconnects and concurrent workloads using separate connections in threaded and asyncio callers. ([a13a582](https://github.com/cubrid-lab/pycubrid/commit/a13a5827ee94af7b752eace604beddcd254b38c1), [19b00fc](https://github.com/cubrid-lab/pycubrid/commit/19b00fc514752a8150ec272c5cae812a06a573e8)) by @yeongseon.
 
 ## [1.2.0] - 2026-04-19
 
