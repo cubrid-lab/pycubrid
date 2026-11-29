@@ -115,40 +115,25 @@ Creating a `pycubrid.compat` connection now emits a `FutureWarning`, and this re
 
 ## [1.16.0] - 2026-11-05
 
-This release adds a limited `schema_info()` compatibility surface to the opt-in `pycubrid.compat.native` connection. Only the verified first-row CLASS/VCLASS and ATTRIBUTE/CLASS_ATTRIBUTE cases are supported; **this is not broad official driver parity**. The limitations and live CUBRID versions tested are detailed below.
+Opt-in `pycubrid.compat.native` connections now support first-row schema lookup for four schema types, verified against the official driver on CUBRID 10.2 and 11.4. The ordinary driver’s schema APIs are unchanged.
 
 ### Added
 
-- **Native `connection.schema_info()` first-row subset (#1011)** — the opt-in
-  `pycubrid.compat.native.connection` gains positional-only
-  `schema_info(schema_type, class_name[, attr_name])`, matching the pinned official
-  `_cubrid.connection.schema_info`: it returns the first CLASS/VCLASS (pattern flag 1) or
-  ATTRIBUTE/CLASS_ATTRIBUTE (flag 2) row as a `list` of `str`/`int`/`None`, or `None` when no
-  row exists, with the CCI DOMAIN mask (a `SET(INT)` column reports `8`). Other in-range schema
-  types raise `NotSupportedError` before any request, out-of-range types `InterfaceError`, and
-  argument errors the official exception classes; unencodable text raises `DataError`. The
-  owned FC9 handle is always closed on the connection's current physical session, without
-  retry or reconnect, also on the no-row and error paths that the official extension leaves
-  open. A live differential against the official driver on CUBRID 10.2 and 11.4 covers the
-  supported types. The ordinary `get_schema_info()`, `fetch_schema_info()` and
-  `close_schema_info()` are unchanged ([#1057](https://github.com/cubrid-lab/pycubrid/pull/1057)) ([4e110ec](https://github.com/cubrid-lab/pycubrid/commit/4e110ec29c1c5679383bba3e8c7bf65f835cb3e1)). Contributed by @yeongseon.
+- **Native compatibility:** `schema_info(schema_type, class_name[, attr_name])` accepts positional arguments and returns the first CLASS, VCLASS, ATTRIBUTE or CLASS_ATTRIBUTE row as a list, or `None` for no match. Other in-range types raise `NotSupportedError`, invalid schema types raise `InterfaceError`, and unencodable text raises `DataError`. [#1057](https://github.com/cubrid-lab/pycubrid/pull/1057) by @yeongseon.
 
 ### Documentation
 
-- **Troubleshooting logging example works on a fresh database (#1085)** — the English and Korean
-  examples query the built-in `db_class` catalog and close their cursor and connection ([#1104](https://github.com/cubrid-lab/pycubrid/pull/1104)) ([818dd04](https://github.com/cubrid-lab/pycubrid/commit/818dd04dfdd43c86223e5cdb6a04ba0eff866a6f)). Contributed by @goktugekin.
-- **Docs FAQ names supported Python versions (#1094)** — the English and Korean site FAQs now
-  state Python 3.11–3.15 support, the standard GIL build requirement, and the Python 3.10
-  fallback to 1.9.x. The Support Matrix remains the authoritative compatibility reference ([#1099](https://github.com/cubrid-lab/pycubrid/pull/1099)) ([5b6a814](https://github.com/cubrid-lab/pycubrid/commit/5b6a814ac6fdcaf4c41afdc4cfe8d82a366a51e0)). Contributed by @goktugekin (first contribution 🎉).
-- **README and docs site show the transparent brand icon (#1096)** — the icon URL pinned in the README, its translations and `mkdocs.yml` (logo and favicon) now points at brand revision `e55990a`, where the Driver icon's layer gaps are real transparency instead of white strokes. Documentation only; behavior is unchanged ([#1097](https://github.com/cubrid-lab/pycubrid/pull/1097)) ([d9e2e1b](https://github.com/cubrid-lab/pycubrid/commit/d9e2e1b8cb5c02a4af205e2d7b61469f738b7c25)). Contributed by @yeongseon.
-- **Troubleshooting lists the connection-closed errors the driver raises (#1095)** — the troubleshooting guide now names the errors raised when a connection has been closed ([#1095](https://github.com/cubrid-lab/pycubrid/issues/1095)) ([232c15e](https://github.com/cubrid-lab/pycubrid/commit/232c15ebd3129dbe345da8d3bb426f7eb6dc4c04)). Contributed by @bfs2021 (first contribution 🎉).
-- **Bug report template asks for environment details (#1102)** — the bug report guidance now states which environment information to include ([#1102](https://github.com/cubrid-lab/pycubrid/issues/1102)) ([e588438](https://github.com/cubrid-lab/pycubrid/commit/e588438a7a8e004f4fdda430ca1f746e7b59344b)). Contributed by @Vamsi-2581 (first contribution 🎉).
-- **Contributor, agent and site-theme housekeeping (#1062, #1067, #1103, #1117)** — issue titles follow the organization writing standard ([#1067](https://github.com/cubrid-lab/pycubrid/issues/1067) ([629a3ac](https://github.com/cubrid-lab/pycubrid/commit/629a3ac3b9e8492207db9ac092d78d5abcefdd7c))), agents are asked for human-readable communication and self-explanatory comments ([#1062](https://github.com/cubrid-lab/pycubrid/issues/1062) ([83fbbca](https://github.com/cubrid-lab/pycubrid/commit/83fbbca04828b15ea24fe4d3e962d187deb77940))), the site theme takes its Python yellow from the brand tokens ([#1103](https://github.com/cubrid-lab/pycubrid/issues/1103) ([c18d35a](https://github.com/cubrid-lab/pycubrid/commit/c18d35a3057e879989868163481068a351bdcbaa))), and the `schema_info` changelog note moved to the unreleased section ([#1117](https://github.com/cubrid-lab/pycubrid/issues/1117) ([28b7cdc](https://github.com/cubrid-lab/pycubrid/commit/28b7cdcc16917792393aaccaa0974b905ab178c6))). No driver behavior changed. Contributed by @yeongseon.
+- **Python support:** The FAQ documents standard GIL builds of Python 3.11–3.15 and points Python 3.10 users to pycubrid 1.9.x. [#1099](https://github.com/cubrid-lab/pycubrid/pull/1099) by @goktugekin (first contribution 🎉).
 
+- **Troubleshooting:** The logging example runs on a fresh database and closes its resources ([#1104](https://github.com/cubrid-lab/pycubrid/pull/1104) by @goktugekin). The guide also identifies errors raised after closing a connection ([232c15e](https://github.com/cubrid-lab/pycubrid/commit/232c15ebd3129dbe345da8d3bb426f7eb6dc4c04) by @bfs2021).
+
+- **Bug reports:** The issue template specifies which environment details to include ([e588438](https://github.com/cubrid-lab/pycubrid/commit/e588438a7a8e004f4fdda430ca1f746e7b59344b)) by @Vamsi-2581 (first contribution 🎉).
+
+- **Documentation site:** The README and documentation use the transparent driver icon, and the site theme uses the project's Python yellow. [#1097](https://github.com/cubrid-lab/pycubrid/pull/1097) and [c18d35a](https://github.com/cubrid-lab/pycubrid/commit/c18d35a3057e879989868163481068a351bdcbaa) by @yeongseon.
 
 ### Tests
 
-- **Release and profiling script tests** — Added offline tests that pin how the benchmark regression script parses its input and reports in report-only mode, when the fetch profiler loop terminates, the call shapes of the execute profiler's DML helpers, the fail-closed exits of `extract_release_notes`, and the license and URL lookup order of the inventory generator ([#1073](https://github.com/cubrid-lab/pycubrid/pull/1073), [#1074](https://github.com/cubrid-lab/pycubrid/pull/1074), [#1075](https://github.com/cubrid-lab/pycubrid/pull/1075), [#1100](https://github.com/cubrid-lab/pycubrid/pull/1100), [#1101](https://github.com/cubrid-lab/pycubrid/pull/1101)) by @kcncb (first contribution 🎉).
+- **Profiling and release scripts:** Offline tests cover profiler termination and DML calls, benchmark report-only output, release-note extraction failures, and inventory lookups. [#1075](https://github.com/cubrid-lab/pycubrid/pull/1075), [#1074](https://github.com/cubrid-lab/pycubrid/pull/1074), [#1073](https://github.com/cubrid-lab/pycubrid/pull/1073), [#1100](https://github.com/cubrid-lab/pycubrid/pull/1100), [#1101](https://github.com/cubrid-lab/pycubrid/pull/1101) by @kcncb (first contribution 🎉).
 
 ## [1.15.0] - 2026-10-27
 
