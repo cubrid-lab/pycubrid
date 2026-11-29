@@ -628,7 +628,7 @@ Ordinary sync and async cursors can opt into prepared DML batches and identify e
 
 - **Prepared parameters:** Native binds accept BIGINT, NUMERIC up to 38 digits, DOUBLE, temporal values and binary data. Empty bytes are rejected because the broker would treat them as SQL NULL. Wrapper cursors now accept wider integer values; their other scalar restrictions remain. [#846](https://github.com/cubrid-lab/pycubrid/pull/846) by @yeongseon.
 
-- **Static typing:** Context managers and iterators retain their subclass type through `typing.Self`, without changing runtime behavior. [#773](https://github.com/cubrid-lab/pycubrid/pull/773) by @Jah-yee and @yeongseon.
+- **Static typing:** Context managers and iterators retain their subclass type through `typing.Self`, without changing runtime behavior. [a441d70](https://github.com/cubrid-lab/pycubrid/commit/a441d7092ab254b47aa4ae052d15238e669861de) by @Jah-yee and @yeongseon.
 
 ### Performance
 
