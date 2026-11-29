@@ -900,7 +900,7 @@ Python 3.15 standard GIL builds are supported, and the opt-in CUBRIDdb wrapper g
 
 - **Performance:** The guide presents measured pycubrid results on CUBRID and the prepared batch evaluation. The default `executemany()` still uses literal batches. [#802](https://github.com/cubrid-lab/pycubrid/pull/802), [#838](https://github.com/cubrid-lab/pycubrid/pull/838), [#843](https://github.com/cubrid-lab/pycubrid/pull/843) by @yeongseon.
 
-- **Python requirements:** Updated the LLM index and async TLS docstrings to reflect supported versions. [#804](https://github.com/cubrid-lab/pycubrid/pull/804) by @randomcodeross (first contribution 🎉) and [#824](https://github.com/cubrid-lab/pycubrid/pull/824) by @Vieta100-omo (first contribution 🎉).
+- **Python requirements:** Updated the LLM index and async TLS docstrings to reflect supported versions. [#804](https://github.com/cubrid-lab/pycubrid/pull/804) by @randomcodeross (first contribution 🎉) and [#824](https://github.com/cubrid-lab/pycubrid/pull/824) by @Vieta100-omo (first contribution 🎉), both co-authored by @yeongseon.
 
 ### CI
 
