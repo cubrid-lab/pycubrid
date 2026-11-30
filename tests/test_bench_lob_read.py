@@ -102,4 +102,6 @@ def test_lob_read_assembly(
     def read(fresh_lob: Lob) -> bytes:
         return fresh_lob.read(requested, start)
 
-    assert benchmark.pedantic(read, setup=setup, rounds=30, iterations=1, warmup_rounds=3) == expected
+    assert (
+        benchmark.pedantic(read, setup=setup, rounds=30, iterations=1, warmup_rounds=3) == expected
+    )
