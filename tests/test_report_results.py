@@ -96,6 +96,53 @@ def test_coverage_and_console_line_match_summary_json(tmp_path: Path, capsys) ->
     assert "PASS" in rr.step_summary(tmp_path, "Unit tests")
 
 
+@pytest.mark.parametrize(
+    ("rate", "percent"),
+    [
+        ("0", 0.0),
+        ("1", 100.0),
+        ("0.9712", 97.12),
+        ("-0", 0.0),
+        ("-0.1", None),
+        ("1.5", None),
+        ("nan", None),
+        ("NaN", None),
+        ("inf", None),
+        ("-inf", None),
+        ("1e309", None),
+        ("-1e309", None),
+        ("not-a-number", None),
+        ("", None),
+        (None, None),
+    ],
+)
+@pytest.mark.parametrize(
+    ("case", "exit_code", "status"),
+    [(PASS, 0, "PASS"), (PASS, 1, "FAIL"), (SKIP, 0, "INCOMPLETE")],
+)
+def test_coverage_rates_keep_summaries_valid_without_changing_status(
+    tmp_path: Path,
+    rate: str | None,
+    percent: float | None,
+    case: str,
+    exit_code: int,
+    status: str,
+) -> None:
+    coverage = tmp_path / "coverage.xml"
+    attribute = "" if rate is None else f' line-rate="{rate}"'
+    coverage.write_text(f"<coverage{attribute}/>")
+
+    assert rr.parse_coverage(coverage) == percent
+    summary = rr.build_summary("test", _junit(tmp_path, case), coverage, exit_code)
+    assert summary["status"] == status
+    if percent is None:
+        assert "coverage" not in summary
+    else:
+        assert summary["coverage"] == {"line_percent": percent}
+    # Missing or invalid coverage must still produce standards-compliant JSON.
+    assert json.loads(json.dumps(summary, allow_nan=False)) == summary
+
+
 def test_environment_json_holds_no_process_environment(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     for name in ("CUBRID_PASSWORD", "CUBRID_TEST_PASSWORD", "CUBRID_TEST_URL"):
         monkeypatch.setenv(name, "s3cret-value")
