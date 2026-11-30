@@ -120,10 +120,14 @@ def parse_junit(path: Path) -> dict[str, int] | None:
 
 
 def parse_coverage(path: Path) -> float | None:
-    """Line coverage percent from a Cobertura ``coverage.xml``; None if unavailable."""
+    """Line coverage percent; None if the Cobertura rate is unavailable or invalid."""
     try:
         rate = _load_xml(path).get("line-rate")
-        return None if rate is None else round(float(rate) * 100, 2)
+        if rate is None:
+            return None
+        value = float(rate)
+        # NaN and infinities also fail this bounded comparison; omit unusable coverage.
+        return round(value * 100, 2) if 0 <= value <= 1 else None
     except (OSError, ET.ParseError, ValueError):
         return None
 
