@@ -33,6 +33,8 @@ XFAIL = '<testcase classname="t" name="x"><skipped type="pytest.xfail"/></testca
         ((PASS, ERROR), 0, "FAIL"),
         ((SKIP, XFAIL), 0, "INCOMPLETE"),
         ((), 0, "INCOMPLETE"),
+        ((), 5, "FAIL"),  # collection error: readable but empty report, pytest exit 5
+        ((SKIP, XFAIL), 1, "FAIL"),  # skipped/xfail-only with a nonzero run exit
     ],
 )
 def test_status(tmp_path: Path, cases: tuple[str, ...], exit_code: int, status: str) -> None:

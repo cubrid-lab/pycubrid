@@ -131,11 +131,11 @@ def parse_coverage(path: Path) -> float | None:
 def decide(counts: dict[str, int] | None, exit_code: int) -> str:
     if counts is None:
         return "FAIL" if exit_code else "INCOMPLETE"
-    if counts["failed"] or counts["errors"]:
+    if counts["failed"] or counts["errors"] or exit_code:
         return "FAIL"
     if counts["passed"] == 0:
         return "INCOMPLETE"
-    return "FAIL" if exit_code else "PASS"
+    return "PASS"
 
 
 def build_summary(
