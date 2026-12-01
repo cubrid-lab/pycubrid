@@ -1148,13 +1148,21 @@ This release adds connection character sets, typed collection parameters and opt
 
 ### Upgrade notes
 
-- **Compatibility guarantees:** Under the [policy at v1.9.0](https://github.com/cubrid-lab/pycubrid/blob/v1.9.0/RELEASE_POLICY.md), compatibility names introduced from 1.9.0 may change or be removed in a later announced MINOR. Names already present in v1.8.0 and the ordinary sync/async APIs retain their 1.x guarantee. By @yeongseon.
+- **Compatibility guarantees:** Under the [policy at v1.9.0](https://github.com/cubrid-lab/pycubrid/blob/v1.9.0/RELEASE_POLICY.md), compatibility names introduced from 1.9.0 may change or be removed in a later announced MINOR. At publication, names already present in v1.8.0 were kept stable for 1.x; v1.17.0 later withdrew that guarantee for all `pycubrid.compat` names (see its Upgrade notes). Ordinary `pycubrid` and `pycubrid.aio` keep the 1.x guarantee. By @yeongseon.
 
 - **Python 3.10:** The 1.8.x and 1.9.x lines still support it. The next minor was planned to require Python 3.11 or later. Upgrade Python and recreate the virtual environment before moving off 1.9.x. [ba58b80](https://github.com/cubrid-lab/pycubrid/commit/ba58b80f5cc7af26f664f06a4b5c5e78bade827b) by @yeongseon.
 
 - **Foreign keys:** Deleting or updating a referenced parent row (−924), or truncating its table (−1284), raises `IntegrityError` with SQLSTATE `23000`. [95a34e6](https://github.com/cubrid-lab/pycubrid/commit/95a34e6fcb6dcca27ed10a11e24aadb18cb34c2d) by @yeongseon.
 
 - **Result decoding:** Complete ordinary sync/async replies with undecodable character data, zero dates, unresolved time zones or invalid JSON with the default deserializer raise `DataError` and keep the session usable. User deserializer exceptions retain their type. A damaged reply or a native prepared response that fails decoding still closes the session with `OperationalError`. [#532](https://github.com/cubrid-lab/pycubrid/pull/532), [#571](https://github.com/cubrid-lab/pycubrid/pull/571), [#596](https://github.com/cubrid-lab/pycubrid/pull/596) by @yeongseon.
+
+- **Stricter arguments:** `fetchmany(size)` on ordinary cursors requires a plain `int` or `None`; negative, NaN and infinite connect/read timeouts are rejected; sync `Lob.read()`/`Lob.write()` require plain-integer offsets and lengths; and `DBAPIType` no longer compares equal to `bool` values. See Fixed.
+
+- **Result and parameter values:** CALL, `callproc()`, EVALUATE and NULL-typed columns return decoded values instead of raw `bytes`. `Decimal` parameters are sent in fixed-point notation, so values such as `Decimal("1E-7")` stay NUMERIC instead of coming back as `float`. A failed `execute()` no longer leaves the previous result on the cursor.
+
+- **Sync TLS:** Without `read_timeout`, a stalled handshake now fails after 10 seconds with `OperationalError`; set a larger `read_timeout` (for example `30.0`) to allow longer. [#646](https://github.com/cubrid-lab/pycubrid/pull/646) by @yeongseon.
+
+- **Time zones:** An unresolvable region now raises `DataError` instead of returning a naive `datetime`. pycubrid depends on `tzdata` on Windows; install it in other minimal environments that lack a time zone database.
 
 ### Added
 
@@ -1181,6 +1189,8 @@ This release adds connection character sets, typed collection parameters and opt
 - **Returned values:** CALL, `callproc()`, EVALUATE and NULL-typed columns return decoded values. NULL-only collections decode correctly. On a failed FETCH page, a later fetch can recover buffered rows before the cursor repeats the error. [#549](https://github.com/cubrid-lab/pycubrid/pull/549), [c588055](https://github.com/cubrid-lab/pycubrid/commit/c588055f9bbe31ae6872430bd75aede26060cbec), [#536](https://github.com/cubrid-lab/pycubrid/pull/536) by @yeongseon.
 
 - **Bound values:** Decimals use plain fixed-point notation to preserve NUMERIC results. Years below 1000 use four digits; time-zone conversion honors DST folds. Invalid time-zone callbacks raise `ProgrammingError`. [a7a3563](https://github.com/cubrid-lab/pycubrid/commit/a7a3563e4ee2fecc06c9208ecbe42392f575749f), [180dd56](https://github.com/cubrid-lab/pycubrid/commit/180dd56b1b48c9fb6649285b109d8d7dbfaa752b), [4fcd9c8](https://github.com/cubrid-lab/pycubrid/commit/4fcd9c82be27e56fcdf1ab8d992c56d1d8b0c994) by @yeongseon.
+
+- **LOB writes:** `Lob.write()` now updates the size in the packed handle, so binding a written handle stores its full length. ([35d4e2c](https://github.com/cubrid-lab/pycubrid/commit/35d4e2cbedbea85bbdac0d76d047572e5cffb6ff)) by @yeongseon.
 
 - **Session integrity:** Truncated or structurally damaged broker replies retire the connection even if an earlier data error was detected. Autocommit changes are applied to a single physical session; transport loss retires cursor handles without replay. Deferred releases cannot close another cursor's recycled handle. [#533](https://github.com/cubrid-lab/pycubrid/pull/533), [#552](https://github.com/cubrid-lab/pycubrid/pull/552), [#588](https://github.com/cubrid-lab/pycubrid/pull/588), [#598](https://github.com/cubrid-lab/pycubrid/pull/598) by @yeongseon.
 
