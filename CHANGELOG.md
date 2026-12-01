@@ -455,9 +455,11 @@ This release distinguishes broker errors from server errors and fixes SQL litera
 
 ### Upgrade notes
 
-- **Authentication:** Wrong-password and unknown-user errors (−171/−165) now raise `OperationalError` with SQLSTATE `28000`. Avoid retrying invalid credentials as a transient connection failure. [#915](https://github.com/cubrid-lab/pycubrid/pull/915) by @yeongseon.
+- **Authentication:** Wrong-password and unknown-user errors (−171/−165) now raise `OperationalError` with SQLSTATE `28000`. Avoid retrying invalid credentials as a transient connection failure. `except DatabaseError` still catches them; check `errno` or `sqlstate == "28000"` instead of `type(exc) is DatabaseError` or `HY000`. [#915](https://github.com/cubrid-lab/pycubrid/pull/915) by @yeongseon.
 
-- **Interrupted transactions:** Error −4 now means an interrupted statement (`HY008`). The session remains open, but the server may have aborted its transaction; roll back before reuse. Codes −5 through −12, −394, −21001 and −21003 now use generic `DatabaseError`/`HY000`, and −14 is an `OperationalError`. [#904](https://github.com/cubrid-lab/pycubrid/pull/904) by @yeongseon.
+- **Interrupted transactions:** Error −4 now means an interrupted statement (`HY008`); previously it raised `OperationalError`/`08S01`, which made pools discard healthy sessions. The session remains open, but the server may have aborted its transaction; roll back before reuse. Codes −5 through −12, −394, −21001 and −21003 now use generic `DatabaseError`/`HY000`, and −14 is an `OperationalError`. [#904](https://github.com/cubrid-lab/pycubrid/pull/904) by @yeongseon.
+
+- **Error code constants:** `pycubrid.constants.ErrorCode` now uses CUBRID server names (`ER_FAILED`, `ER_GENERIC_ERROR`, `ER_OUT_OF_VIRTUAL_MEMORY`, `ER_INTERRUPTED`, `ER_IO_READ`, `ER_IO_WRITE`, `ER_IO_WRITE_OUT_OF_SPACE`); client-style members such as `ER_COMMUNICATION`, `ER_DBMS` and `ER_TRAN_TYPE` were removed. Compare `errno` numerically if you used a removed member. [#904](https://github.com/cubrid-lab/pycubrid/pull/904) by @yeongseon.
 
 ### Added
 
@@ -479,7 +481,7 @@ This release distinguishes broker errors from server errors and fixes SQL litera
 
 ### Security
 
-- **Literal binding:** Negative numeric parameters immediately after a SQL minus sign now preserve the intended subtraction. The renderer prevents the two minus signs from becoming a line comment that silently changes the rest of the statement. [#901](https://github.com/cubrid-lab/pycubrid/pull/901) by @yeongseon.
+- **Literal binding:** A negative numeric parameter right after a minus sign (`x-?` with `-5`) was sent as `x--5`, which CUBRID reads as a line comment, so the rest of the statement, including `WHERE`, was dropped and an `UPDATE`/`DELETE` could affect every row. Literal paths now send `x- -5`. Prepared paths were not affected. [#901](https://github.com/cubrid-lab/pycubrid/pull/901) by @yeongseon.
 
 ### Documentation
 
