@@ -1258,9 +1258,13 @@ Transactions now retain session settings across normal boundaries. This release 
 
 - After a boundary, the next request probes the broker. If the session disappeared, the driver reconnects once and restores its own settings. Reapply settings made with SQL. Work bound to the old session raises a retryable `OperationalError` without replay. Close cursors explicitly in autocommit mode. ([#472](https://github.com/cubrid-lab/pycubrid/pull/472), [#486](https://github.com/cubrid-lab/pycubrid/pull/486)) by @yeongseon.
 
-- An invalidated ordinary SELECT returns buffered rows, then raises `InterfaceError` if another fetch is needed. Native NOT NULL and foreign-key violations now raise `IntegrityError` (SQLSTATE 23000). Check for `None` when no last-insert ID exists. ([#448](https://github.com/cubrid-lab/pycubrid/pull/448), [#447](https://github.com/cubrid-lab/pycubrid/pull/447), [#393](https://github.com/cubrid-lab/pycubrid/pull/393)) by @yeongseon and @srijavuppala (first contribution 🎉, insert-ID handling).
+- An invalidated ordinary SELECT returns buffered rows, then raises `InterfaceError` if another fetch is needed. Native NOT NULL and foreign-key violations now raise `IntegrityError` (SQLSTATE 23000). `get_last_insert_id()` returns `None` instead of `""` when no identity is available; replace `value == ""` with `value is None`. ([#448](https://github.com/cubrid-lab/pycubrid/pull/448), [#447](https://github.com/cubrid-lab/pycubrid/pull/447), [#393](https://github.com/cubrid-lab/pycubrid/pull/393)) by @yeongseon and @srijavuppala (first contribution 🎉, insert-ID handling).
 
 - Unknown connection keywords emit `UnknownConnectionOptionWarning` and remain ignored. ([#385](https://github.com/cubrid-lab/pycubrid/pull/385)) by @Parth-Vasave (first contribution 🎉).
+
+- A session time zone set with `SET TIME ZONE` now survives `commit()`/`rollback()`; `DATETIMELTZ`/`TIMESTAMPLTZ` values read after a commit come back in that zone instead of the server default. Compare instants, not offsets. ([#472](https://github.com/cubrid-lab/pycubrid/pull/472)) by @yeongseon.
+
+- Native −493/−494 errors raise `ProgrammingError` (`42000`) and −671 raises `OperationalError` (`08S01`); a missing table is no longer inferred from −493 alone. ([#391](https://github.com/cubrid-lab/pycubrid/issues/391)) by @yeongseon.
 
 ### Added
 
@@ -1297,7 +1301,7 @@ Sync and async connections now negotiate CUBRID’s string-escape mode before bi
 
 ### Upgrade notes
 
-- Opening a connection raises `OperationalError` if escape-mode detection fails; a failed probe rollback closes the connection. Set `no_backslash_escapes` explicitly to skip detection only when you know the server setting. Standalone escaping helpers now default to `True`. ([#272](https://github.com/cubrid-lab/pycubrid/pull/272), [#295](https://github.com/cubrid-lab/pycubrid/pull/295), [#301](https://github.com/cubrid-lab/pycubrid/pull/301)) by @yeongseon.
+- Opening a connection raises `OperationalError` if escape-mode detection fails; a failed probe rollback closes the connection. Set `no_backslash_escapes` explicitly to skip detection only when you know the server setting. Before 1.7.0 the driver doubled backslashes on a stock server, silently storing `C:\\temp` for `C:\temp`. The `pycubrid._cursor_common` escape helpers (`escape_string`, `format_parameter`, `bind_parameters`) now default to `no_backslash_escapes=True`; pass `False` to keep the old behavior. ([#272](https://github.com/cubrid-lab/pycubrid/pull/272), [#295](https://github.com/cubrid-lab/pycubrid/pull/295), [#301](https://github.com/cubrid-lab/pycubrid/pull/301)) by @yeongseon.
 
 ### Added
 
@@ -1305,7 +1309,7 @@ Sync and async connections now negotiate CUBRID’s string-escape mode before bi
 
 ### Fixed
 
-- Placeholder scanning follows CUBRID quoting and comment rules. Ctrl-Z in string parameters is rejected, and passing a collection as one bind value now gives an actionable error. ([#274](https://github.com/cubrid-lab/pycubrid/pull/274), [#278](https://github.com/cubrid-lab/pycubrid/pull/278), [#288](https://github.com/cubrid-lab/pycubrid/pull/288)) by @yeongseon.
+- Placeholder scanning follows CUBRID quoting and comment rules. SQL that relies on `ansi_quotes=no` is not handled. Ctrl-Z in string parameters is rejected, and passing a collection as one bind value now gives an actionable error. ([#274](https://github.com/cubrid-lab/pycubrid/pull/274), [#278](https://github.com/cubrid-lab/pycubrid/pull/278), [#288](https://github.com/cubrid-lab/pycubrid/pull/288)) by @yeongseon.
 
 - `TIMESTAMPTZ` and `TIMESTAMPLTZ` now decode at second precision. `CUBRIDIsolationLevel.DEFAULT` represents READ COMMITTED (`0x04`). ([#296](https://github.com/cubrid-lab/pycubrid/pull/296), [#286](https://github.com/cubrid-lab/pycubrid/pull/286)) by @yeongseon.
 
