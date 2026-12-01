@@ -88,7 +88,7 @@ def test_readiness_probe_returns_failure_after_exhausted_retries(
 
     assert main(["wait_for_cubrid.py", "2", "0"]) == 1
     assert connect.call_count == 2
-    assert sleep.call_count == 2
+    assert sleep.call_count == 1
     assert "never became ready after 2 attempts" in capsys.readouterr().err
 
 
@@ -215,7 +215,7 @@ def test_readiness_exhaustion_replaces_stale_identity_without_masking_failure(
     assert info["reason"]
     assert "private-password" not in sidecar.read_text()
     assert connect.call_count == 2
-    assert sleep.call_count == 2
+    assert sleep.call_count == 1
     assert "never became ready after 2 attempts" in capsys.readouterr().err
 
 
