@@ -545,7 +545,11 @@ class Cursor(_CursorBase):
         while True:
             available = len(self._rows) - self._row_index
             if available > 0:
-                rows.extend(self._rows[self._row_index :])
+                # A wholly unread page needs no temporary slice of row references.
+                if self._row_index == 0:
+                    rows.extend(self._rows)
+                else:
+                    rows.extend(self._rows[self._row_index :])
                 self._row_index = len(self._rows)
             if not self._next_page(rows):
                 break
