@@ -140,14 +140,18 @@ CURSORS = [pytest.param(_Sync, id="sync"), pytest.param(_Async, id="async")]
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", CURSORS)
-async def test_fetchall_keeps_rows_before_failing_page(kind: type) -> None:
+@pytest.mark.parametrize("consume_first", [False, True])
+async def test_fetchall_keeps_rows_before_failing_page(kind: type, consume_first: bool) -> None:
     broker = _Broker()
     cur = kind(broker)
     await cur.execute()
+    if consume_first:
+        assert _day(await cur.fetchone()) == 1
     with pytest.raises(DataError, match="cannot be represented"):
         await cur.fetchall()
-    # Rows 1-3 were collected before page 3 failed; the next call returns them.
-    assert [_day(row) for row in await cur.fetchall()] == [1, 2, 3]
+    # Unread rows from the first two pages stay available after page 3 fails.
+    expected = [2, 3] if consume_first else [1, 2, 3]
+    assert [_day(row) for row in await cur.fetchall()] == expected
     # Nothing left to return: every retry raises the same error without
     # requesting the page again.
     for _ in range(2):
