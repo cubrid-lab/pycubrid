@@ -226,7 +226,7 @@ Upgrade directly from 1.13.1 to 1.13.3. The 1.13.2 candidate failed cookbook ver
 
 ### CI
 
-- **Test results:** Live CI uses the Make/Compose integration contract and uploads per-lane test summaries. Type checking runs once on code changes and skips documentation-only PRs. [#1036](https://github.com/cubrid-lab/pycubrid/pull/1036), [#1032](https://github.com/cubrid-lab/pycubrid/pull/1032), [#1010](https://github.com/cubrid-lab/pycubrid/pull/1010) by @yeongseon.
+- **Test results:** Each live CUBRID CI job documents why it does not use `make integration`, and a test enforces this; CI uploads per-lane test summaries. Type checking runs once on code changes and skips documentation-only PRs. [#1036](https://github.com/cubrid-lab/pycubrid/pull/1036), [#1032](https://github.com/cubrid-lab/pycubrid/pull/1032), [#1010](https://github.com/cubrid-lab/pycubrid/pull/1010) by @yeongseon.
 
 ### Tests
 
