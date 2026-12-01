@@ -1279,7 +1279,7 @@ Large LOB reads now continue across broker packets instead of returning a silent
 
 ### Fixed
 
-- **LOBs:** `Lob.read(n)` advances by the bytes actually returned until it collects the requested length or reaches end-of-LOB. A zero-length read returns immediately. ([#364](https://github.com/cubrid-lab/pycubrid/pull/364)) by @yeongseon.
+- **LOBs:** `Lob.read(n)` advances by the bytes actually returned until it collects the requested length or reaches end-of-LOB. `read(0)` returns immediately without a server request; previously it aborted the server-side transaction. ([#364](https://github.com/cubrid-lab/pycubrid/pull/364)) by @yeongseon.
 
 ### Documentation
 
@@ -1334,7 +1334,7 @@ Directly constructed async connections honor autocommit, and numeric and seriali
 
 - **Async connections:** `AsyncConnection(autocommit=True)` applies the setting when the connection opens. ([#236](https://github.com/cubrid-lab/pycubrid/pull/236)) by @yeongseon and @paikend.
 - **Request encoding:** An outbound value too large for the CAS packet raises `DataError` before transmission. The connection remains usable. Non-finite Decimal parameters are rejected consistently with non-finite floats. ([#236](https://github.com/cubrid-lab/pycubrid/pull/236)) by @yeongseon and @paikend.
-- **Numeric results:** Malformed NUMERIC fields no longer expose a raw `decimal.InvalidOperation` exception. ([#236](https://github.com/cubrid-lab/pycubrid/pull/236)) by @yeongseon and @paikend.
+- **Numeric results:** A malformed NUMERIC field now closes the connection with `OperationalError` instead of leaking `decimal.InvalidOperation` and leaving the socket desynchronized for reuse. ([#236](https://github.com/cubrid-lab/pycubrid/pull/236)) by @yeongseon and @paikend.
 
 ### Security
 
