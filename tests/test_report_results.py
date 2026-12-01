@@ -32,12 +32,15 @@ XFAIL = '<testcase classname="t" name="x"><skipped type="pytest.xfail"/></testca
         ((PASS, FAIL), 0, "FAIL"),
         ((PASS, ERROR), 0, "FAIL"),
         ((SKIP, XFAIL), 0, "INCOMPLETE"),
+        ((SKIP, XFAIL), 1, "FAIL"),
         ((), 0, "INCOMPLETE"),
+        ((), 5, "FAIL"),
     ],
 )
 def test_status(tmp_path: Path, cases: tuple[str, ...], exit_code: int, status: str) -> None:
     summary = rr.build_summary("test", _junit(tmp_path, *cases), None, exit_code)
     assert summary["status"] == status
+    assert summary["exit_code"] == exit_code
 
 
 def test_missing_or_malformed_junit_is_never_pass(tmp_path: Path) -> None:
