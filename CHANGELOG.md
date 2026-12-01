@@ -451,174 +451,31 @@ This release adds connection character sets, typed collection parameters and opt
 
 ## [1.8.0] - 2026-09-29
 
-This release improves transaction/session behavior, result safety and the opt-in official-driver compatibility surface. **Review the upgrade notes before deploying:** exception types, nullable metadata, collection decoding, unfinished SELECT behavior and session time-zone retention may change application-visible results; reconnect does not replay SQL or guarantee session state preservation.
+Transactions now retain session settings across normal boundaries. This release also corrects cursor metadata and introduces opt-in synchronous compatibility APIs with a bounded set of prepared bindings.
 
 ### Upgrade notes
 
-Behavior changes you may notice (details in the entries below):
-- Native NOT NULL (`-631`) and invalid foreign-key (`-922`) violations now raise
-  `IntegrityError` (SQLSTATE `23000`, still a `DatabaseError` subclass) instead
-  of a generic `DatabaseError`. (#390)
-- Fetching from an unfinished SELECT result after `commit()`/`rollback()`
-  invalidated its handle now raises `InterfaceError` instead of silently
-  returning a partial result as if exhausted. Already received rows remain
-  readable; no replay or holdable-result guarantee is added. (#395)
-- `cursor.description` `null_ok` was inverted and is now correct: `True` for
-  nullable columns, `False` for NOT NULL/primary-key columns. (#431)
-- SET/MULTISET/SEQUENCE columns report their collection type codes and decode
-  as collections with `decode_collections=True` (raw bytes when disabled). (#430)
-- Normal `commit()`, `rollback()` and autocommit requests keep the same CAS
-  session, so isolation level and session variables survive transaction
-  boundaries. (#468, #472)
-- A session time zone set with `SET TIME ZONE` now also survives
-  `commit()`/`rollback()`. On 1.7.x a transaction boundary could transparently
-  reconnect and silently fall back to the server default zone, so
-  `DATETIMELTZ`/`TIMESTAMPLTZ` values read after a commit came back in that
-  zone (often `+00:00`). On 1.8.0 they come back in the session zone you set:
-  the same instant with a different UTC offset. Compare instants rather than
-  offsets or wall-clock fields if your code or expected output relied on the
-  old offset. If the CAS itself closes the socket, the zone is lost like other
-  SQL session state (see the next note). (#468, #472)
-- If the CAS closed the socket after a transaction boundary (CAS restart,
-  CHANGE CLIENT, `cubrid broker reset`), the driver probes with `CHECK_CAS`
-  and reconnects once before the next request. Driver-owned settings (escape
-  mode unless pinned, explicit autocommit) are restored; session state set with
-  SQL (isolation, session variables) is not, so re-apply it. SQL bound for a
-  replaced session is never sent to the new one; a retryable `OperationalError`
-  is raised instead. Requests after a boundary cost one extra round trip. (#485)
-- `commit()`/`rollback()` now close server handles held by unclosed cursors. In
-  autocommit mode there is no such boundary: close cursors yourself, or their
-  handles stay open until commit/rollback/close. (#485)
-- `get_last_insert_id()` returns `None` instead of `""` when no identity is
-  available; replace `value == ""` with `value is None` and check for `None`
-  before `int(value)`. (#381)
-- Unknown connection keyword arguments now emit
-  `pycubrid.UnknownConnectionOptionWarning` (still ignored otherwise). Use
-  `warnings.simplefilter("error", pycubrid.UnknownConnectionOptionWarning)` to
-  reject them; `"ignore"` silences them. (#377)
+- After a boundary, the next request probes the broker. If the session disappeared, the driver reconnects once and restores its own settings. Reapply settings made with SQL. Work bound to the old session raises a retryable `OperationalError` without replay. Close cursors explicitly in autocommit mode. ([#472](https://github.com/cubrid-lab/pycubrid/pull/472), [#486](https://github.com/cubrid-lab/pycubrid/pull/486)) by @yeongseon.
 
-New opt-in compatibility factories, a prepared scalar cursor and schema-info
-methods are additive; ordinary 1.x connect/cursor behavior is unchanged (see
-Added).
+- An invalidated ordinary SELECT returns buffered rows, then raises `InterfaceError` if another fetch is needed. Native NOT NULL and foreign-key violations now raise `IntegrityError` (SQLSTATE 23000). `get_last_insert_id()` returns `None` instead of `""` when no identity is available; replace `value == ""` with `value is None`. ([#448](https://github.com/cubrid-lab/pycubrid/pull/448), [#447](https://github.com/cubrid-lab/pycubrid/pull/447), [#393](https://github.com/cubrid-lab/pycubrid/pull/393)) by @yeongseon and @srijavuppala (first contribution 🎉, insert-ID handling).
+
+- Unknown connection keywords emit `UnknownConnectionOptionWarning` and remain ignored. ([#385](https://github.com/cubrid-lab/pycubrid/pull/385)) by @Parth-Vasave (first contribution 🎉).
+
+- A session time zone set with `SET TIME ZONE` now survives `commit()`/`rollback()`; `DATETIMELTZ`/`TIMESTAMPLTZ` values read after a commit come back in that zone instead of the server default. Compare instants, not offsets. ([#472](https://github.com/cubrid-lab/pycubrid/pull/472)) by @yeongseon.
+
+- Native −493/−494 errors raise `ProgrammingError` (`42000`) and −671 raises `OperationalError` (`08S01`); a missing table is no longer inferred from −493 alone. ([#391](https://github.com/cubrid-lab/pycubrid/issues/391)) by @yeongseon.
 
 ### Added
 
-- **Official-driver compatibility factories (#465)** — explicit
-  `pycubrid.compat.native` and `pycubrid.compat.cubriddb` namespaces validate
-  CUBRID/UTF-8 DSNs, preserve the source's public/empty credential defaults and
-  start one owned pure-Python sync connection with autocommit enabled. Wrapper
-  aliases and close are available; cursor execution (`compat.cubriddb` has none),
-  prepared binding, sharing, configurable charset and HA are not. Not full
-  official-driver/DB-API parity. Ordinary 1.x defaults and async behavior are
-  unchanged. MINOR/additive public surface, protected by the API baseline.
-  Contributed by @yeongseon.
-
-- **`compat.native` prepared scalar cursor (#439)** — a sync cursor where one
-  physical-session-owned FC2 handle supports repeated typed FC3 execution of
-  INT32, UTF-8 CHAR and SQL NULL, tuple-only row fetch, current-generation FC6
-  close, and connection commit/rollback result hooks. Pooling-off/unknown
-  sessions fail before FC2. HOLDABLE SELECT results continue across commit and
-  invalidate across rollback; ordinary sync/async FC41 execution is unchanged and
-  there is no async preparation. Live scalar, DML and 130-row multi-FETCH gates
-  pass on CUBRID 10.2, 11.0, 11.2 and 11.4. Pinned official-native comparisons
-  on 10.2/11.4 match the selected non-NULL scalar/DML results; native
-  `bind_param(None)` crashes and is a documented safety deviation, not a NULL
-  parity pass. This is an additive MINOR subset, not full native/DB-API parity,
-  public async preparation, effective settings, or a release. Supporting work
-  that shipped alongside it and changes nothing for ordinary use: FC2/FC3
-  scalar packet serialization and refreshed-column-metadata parsing, with error
-  records failing closed (#475), and fencing prepared FC3/FC6 requests to their
-  owning physical CAS generation, so a stale handle is rejected before send even
-  if a replacement server reuses its number and an uncertain post-send failure
-  retires the session without replay (#478); the declared `threadsafety=1`
-  contract is unchanged. Contributed by @yeongseon.
-
-- **Owned schema rows (#456, #457)** — sync/async eager
-  `Connection.fetch_schema_info(packet)` and idempotent `close_schema_info(packet)`
-  (corrected FC9 requests/condensed metadata). Existing getter positional
-  arguments and raw packet fields remain; keyword-only `arg2=None` adds the
-  second filter. Immutable original-session ownership prevents forged/retired
-  handle RPCs. Handles are closed at explicit transaction boundaries, at
-  auto-committing cursor statements/batches and at version lookup with
-  connection autocommit enabled; connection teardown and I/O failures retire
-  them. Schema FETCH/CLOSE never reconnect, replay, implicitly commit or return
-  partial rows as success. Live coverage on CUBRID 10.2 and 11.4 spans
-  CLASS/VCLASS/ATTRIBUTE/CONSTRAINT/PRIMARY_KEY/IMPORTED_KEYS/EXPORTED_KEYS with
-  real multi-FETCH/close evidence in both sync and async modes, not all schema
-  codes or native parity. Schema examples now consume/close results and supply
-  ATTRIBUTE's second filter; row-order, qualifier and index-family boundaries are
-  documented. MINOR/additive surface; API baseline regenerated. Contributed by
-  @yeongseon.
-
-- **Unknown connection options are now surfaced instead of silently ignored (#377)** — `Connection.__init__`/`AsyncConnection.__init__` read a fixed set of options out of `**kwargs` and discarded everything else, so a typo such as `read_timout=30` or `connectTimeout=5` was accepted, had no effect, and gave no signal. Any keyword outside the supported set now emits `pycubrid.UnknownConnectionOptionWarning` (a `UserWarning` subclass, **not** part of the PEP 249 exception hierarchy) naming the option, suggesting the closest supported spelling when there is one, and listing the supported set. Known options behave exactly as before, and the warning is emitted before any socket work, so it is reported even when the connection then fails. It covers `pycubrid.connect()`, `pycubrid.aio.connect()` and direct `Connection(...)`/`AsyncConnection(...)` construction, and points at the caller's own line. Contributed by @Parth-Vasave (first contribution 🎉).
-
-  A warning rather than a hard `TypeError` is deliberate: wrapper layers (connection pools, ORM dialects such as `sqlalchemy-cubrid`) legitimately forward extra keywords, so rejecting them would be a breaking change under `RELEASE_POLICY.md` §3 and cannot land on the 1.x line. Additive surface change (`api-baseline.json` regenerated).
+- `compat.native` and `compat.cubriddb` open owned sync connections. Only `compat.native` supports prepared execution, with broker statement pooling, INT32, UTF-8 CHAR or SQL NULL binds, and tuple results. Sync and async schema-info calls eagerly fetch and close owned rows; handles cannot be replayed after a boundary. ([#470](https://github.com/cubrid-lab/pycubrid/pull/470), [28006c4](https://github.com/cubrid-lab/pycubrid/commit/28006c428254c4f698926846298ba15aa855a19f), [3a06616](https://github.com/cubrid-lab/pycubrid/commit/3a06616e359e0257f14e06c048be0fba6d6a78e5)) by @yeongseon.
 
 ### Fixed
 
-- **Sessions survive transaction boundaries, and a CAS that closes the socket is recovered (#468, #485)** — `CAS_INFO[0]=0` is now treated as OUT_TRAN, not a released CAS session, so normal commit, rollback and autocommit requests keep the physical connection and session state. The CAS can still close the socket right after an OUT_TRAN reply (CAS memory restart at `APPL_SERVER_MAX_SIZE`, `cubrid broker reset`, CHANGE CLIENT with more clients than CAS processes), which used to fail the next request with `OperationalError: connection lost during receive`. Sync and async connections now send one `CHECK_CAS` before a request that follows an OUT_TRAN reply, like JDBC `checkReconnect`; only a failed probe replaces the session, once per request and before that request is first sent. No SQL is replayed, and requests tied to the lost session are not sent to the new one: a CLOSE_REQ is skipped; FETCH, last-insert-id, LOB read/write and native prepared requests fail; a `lastrowid` lost after an autocommit INSERT is `None` and logged at WARNING; cursors probe before rendering parameters, so SQL rendered for a replaced session is rejected with the retryable `OperationalError`; async FETCH/CLOSE_REQ whose handle another task's boundary released are no longer sent. Layers that set session state with SQL must keep re-applying it on a new session (sqlalchemy-cubrid#527). A failed replacement raises `OperationalError` and leaves the connection disconnected for `ping(reconnect=True)`; `ping(reconnect=False)` still reports failure without reconnecting, and `ping(reconnect=True)` also recovers from a disconnected socket or a failed `CHECK_CAS`. Commit and rollback now close the server handles of unclosed cursors, so handles no longer accumulate until the CAS exceeds its memory limit. This supersedes the earlier statement that only an explicit `ping(reconnect=True)` may recover. Contributed by @yeongseon.
+- `cursor.description.null_ok` now reflects actual nullability. SET, MULTISET and SEQUENCE columns retain their type and decode as collections when enabled, or as raw bytes otherwise. ([#408](https://github.com/cubrid-lab/pycubrid/pull/408), [#410](https://github.com/cubrid-lab/pycubrid/pull/410)) by @yeongseon.
 
-- Re-probe automatically detected `no_backslash_escapes` on each new physical
-  session, including explicit ping recovery (#471). Explicit `True`/`False`
-  remains pinned; healthy same-session ping does not probe. Probe failure
-  retires the replacement and returns `False` from ping, while direct connect
-  raises. Async parameterized SQL bound against an older session generation is
-  rejected before send, not silently rebound or replayed. PATCH correction;
-  no dynamic `SET` or heterogeneous-failover guarantee. This supersedes the
-  historical #264 note that recovery never re-probes. Contributed by @yeongseon.
+- Batch execution closes the old query handle and clears stale results on failure ([#379](https://github.com/cubrid-lab/pycubrid/pull/379), [#380](https://github.com/cubrid-lab/pycubrid/pull/380)) by @tayfuryldz (first contribution 🎉). Empty `executemany()` also clears stale results ([ffeba8c](https://github.com/cubrid-lab/pycubrid/commit/ffeba8cc7479511d117ca118d66f766df2389941)) by @HarshRajSinghania (Harsh Raj Singhania).
 
-- Async schema FETCH now discards the session without sending CLOSE when
-  `KeyboardInterrupt` or `SystemExit` interrupts a pending reply; the original
-  interruption is preserved. Ordinary FETCH errors retain their cleanup behavior. Contributed by @yeongseon.
-
-- Unfinished SELECT results invalidated by commit/rollback no longer silently look exhausted: sync and async fetch methods raise `InterfaceError` when another broker FETCH is required without a valid handle. Fully buffered/exhausted results retain normal EOF, and the reconnect-specific `OperationalError` stays distinct. (#395) by @yeongseon.
-
-- Native NOT NULL (`-631`) and invalid foreign-key (`-922`) errors raise `IntegrityError` by error code, independent of message language. Single-statement and batch paths preserve the native value in `code` and `errno`; the shared batch error helper no longer drops errno. (#390) by @yeongseon.
-
-- Native syntax (`-493`), semantic (`-494`) and communication (`-671`) errors now carry their verified meanings: generic `ProgrammingError` / `42000` for parser errors, `OperationalError` / `08S01` for communication. Batch dispatch reuses known-code SQLSTATE lookup rather than discarding it in favor of a class default; unknown-code defaults are unchanged. Missing-table inference from `-493` alone is unsupported. (#391) by @yeongseon.
-
-- `cursor.description` reports `null_ok=True` for nullable columns and `False` for NOT NULL/primary-key columns; the CAS byte is an `is_non_null` flag that was previously interpreted backwards. Size fields and collection codes are preserved. (#431, #398, #408) by @yeongseon.
-
-- Collection column metadata retains CAS collection-kind flags instead of treating the element type as the column type. SET/MULTISET/SEQUENCE, including empty collections with a NULL element-type header, return their documented containers with `decode_collections=True`, or raw bytes when disabled, in both sync and async queries, for initial and subsequent fetches. (#403, #410) by @yeongseon.
-
-- **`Connection.get_last_insert_id()` / `AsyncConnection.get_last_insert_id()` no longer return an ambiguous empty string after `commit()` (#381)** — the broker identity captured after INSERT is cached so it survives commit/rollback and SELECT. Successful values remain strings; unavailable identities return `None`. A new INSERT attempt, nonempty batch, or physical connection change clears the cache; failed, empty, or malformed identity retrieval leaves it unavailable. The broker can report an earlier identity after a non-auto-increment INSERT, so an ID does not prove the current statement generated it or that a row exists after rollback. `cursor.lastrowid` remains `int | None`. This is a documented bug correction, not an annotation-only change. Contributed by @srijavuppala (first contribution 🎉).
-
-- Empty `bytes` LOB writes return `0` without a broker request after existing object, offset, connection and wire argument checks. BLOB/CLOB data and handles stay unchanged; nonempty ACK checks and existing bool/other-data paths are preserved. No new strict type policy or async LOB feature is introduced. (#394) by @yeongseon.
-
-- **Empty `executemany()` clears previous results (#376)** — sync and async cursors
-  release the previous query handle and reset result state to `description=None`,
-  `rowcount=0`, and `lastrowid=None`. No SQL is executed; immediate query-close
-  failures propagate without discarding the handle. With deferred close (#488),
-  an eligible previous handle is queued without a request and an empty call
-  does not flush the queue; FC20 batches likewise do not carry queued IDs (#585) by @HarshRajSinghania (first contribution 🎉).
-
-- Failed batch execution no longer exposes stale cursor result state (#375): sync and async executemany_batch clear prior result metadata, row counts, and last-insert IDs before the batch request, including per-statement, transport, and response-parse failure paths. If closing the previous query handle fails, no batch is sent and the handle remains tracked. Contributed by @tayfuryldz.
-
-- **Batch execution closes an existing query handle (#374)** — `executemany_batch()` now releases an active server-side query handle before sending a batch request, matching `execute()` and preventing the prior result-set handle from leaking. Sync and async cursors keep the same behavior. Contributed by @tayfuryldz (first contribution 🎉).
-
-- **`Cursor.arraysize` now rejects non-integer values in sync and async cursors (#370).** Floats, booleans, and other non-integers raise `ProgrammingError` without changing the previous value; positive integers remain valid. Contributed by @MugdhoAI (first contribution 🎉).
-
-- Format very large integer parameters as decimal strings without converting them to floats, avoiding `OverflowError`. Float NaN/infinity rejection and boolean formatting are unchanged. (#368) by @varshith84 (first contribution 🎉).
-
-### Documentation
-
-- **Official-driver compatibility design (#438, #418)** — a conservative additive design with separate wrapper/native namespaces, unchanged ordinary 1.x/SQLAlchemy contracts, classified safe deviations and focused migration/acceptance boundaries. It preceded the construction-only #465 slice and does not authorize a 2.0/default or release migration. A bounded typed-CAS prepared binding design for the sync scalar slice (#439) adds exact FC2/FC3/FC6 framing, session-owned handle/result states, explicit pooling-on evidence limits and failing-first test IDs. This is design evidence, not a shipped prepared API, ordinary 1.x behavior change, or full native-parity claim. Contributed by @yeongseon.
-
-- **Official-driver inventories (#436, #437, #455)** — a source-referenced public API inventory and compatibility guide (#436), and a pinned declaration inventory with reviewed assertion subcases in a scenario ledger that keeps unknown/duplicate candidates and execution evidence separate (#437). Private FC9 request/condensed-column groundwork (#455) preceded the getter activation and owned row consumption in #456; its wire fixtures alone were not live-getter or native-parity certification. Catalog consistency checks do not certify functional parity. Contributed by @yeongseon.
-
-- Added a README "First contribution" guide (with Korean translation) pointing newcomers to the right sibling repo for their first PR, documented the `good first issue` → `status: in progress` label lifecycle in AGENTS.md, and clarified contributor and maintainer review/label/translation responsibilities. Contributed by @yeongseon.
-
-- Acknowledge CUBRID/cubrid-python's reference test scenarios in the README, NOTICE and third-party provenance notes, with source links and explicit licensing-verification limits. Contributed by @yeongseon.
-
-### CI
-
-- Development quality checks synchronize Ruff/Mypy hook revisions with the exact dev pins, reject installed-tool/configuration drift, and lint/format maintained scripts and demos through shared local/CI Make targets; the Mypy hook now checks the package. (#416) by @yeongseon.
-
-- Full integration validation selects current pytest markers instead of filename globs, so the normal, TLS and nightly slow lanes cover the declared integration inventory, including concurrency stress; unknown skips and missing workflow paths fail the lane audit, and TLS provisioning runs broker commands as the service owner. (#397) by @yeongseon.
-
-- Integration CI uses the shared CUBRID readiness probe with host/port connection fields and fails before running tests when all retries are exhausted. (#411) by @yeongseon.
-
-- Docs exceptions in pull requests are validated with executable event-JSON checks, and the two verified shared workflow callers are pinned. CI code/security/release gates and security support policy are unchanged. Contributed by @yeongseon.
+- Sync and async cursors reject non-integer `arraysize` values ([#378](https://github.com/cubrid-lab/pycubrid/pull/378)) by @MugdhoAI (first contribution 🎉). Very large integer binds format without an intermediate float conversion ([#382](https://github.com/cubrid-lab/pycubrid/pull/382)) by @varshith84 (first contribution 🎉).
 
 ## [1.7.1] - 2026-09-18
 
@@ -639,39 +496,25 @@ Large LOB reads now continue across broker packets instead of returning a silent
 
 ## [1.7.0] - 2026-09-02
 
-This release expands DB-API connection compatibility, LOB lifecycle safeguards, time-zone parsing and public parameter-binding behavior. **Applications calling the escape helpers directly should review the new `no_backslash_escapes=True` default (see Upgrade notes);** ordinary driver-mediated binding passes its negotiated value explicitly.
+Sync and async connections now negotiate CUBRID’s string-escape mode before binding parameters. The driver also corrects timezone-aware timestamp reads and the default isolation-level constant.
 
 ### Upgrade notes
 
-- **The escape helpers now default to literal-backslash mode (#293).** `escape_string()`, `format_parameter()`, `bind_parameters()` and `CursorParamsMixin._escape_string()` in `pycubrid._cursor_common` took `no_backslash_escapes=False` by default before 1.7.0; they now default to `True`, matching CUBRID's server default (`no_backslash_escapes=yes`, where a backslash is an ordinary literal character). `split_on_placeholders()` in the same module gains the same keyword in 1.7.0, also defaulting to `True`. Ordinary use through `Cursor` and `AsyncCursor` is not affected, because they pass the connection's negotiated value explicitly. Only code that calls these helpers directly without the keyword changes: a backslash that was doubled before is now left as is. To keep the previous behavior, pass `no_backslash_escapes=False`. A regression test pins the shared default. See [docs/PARAMETER_BINDING.md](https://github.com/cubrid-lab/pycubrid/blob/v1.7.0/docs/PARAMETER_BINDING.md) by @yeongseon.
+- Opening a connection raises `OperationalError` if escape-mode detection fails; a failed probe rollback closes the connection. Set `no_backslash_escapes` explicitly to skip detection only when you know the server setting. Before 1.7.0 the driver doubled backslashes on a stock server, silently storing `C:\\temp` for `C:\temp`. The `pycubrid._cursor_common` escape helpers (`escape_string`, `format_parameter`, `bind_parameters`) now default to `no_backslash_escapes=True`; pass `False` to keep the old behavior. ([#272](https://github.com/cubrid-lab/pycubrid/pull/272), [#295](https://github.com/cubrid-lab/pycubrid/pull/295), [#301](https://github.com/cubrid-lab/pycubrid/pull/301)) by @yeongseon.
 
 ### Added
 
-- **DB-API 2.0 exception classes are now exposed as attributes on `Connection`/`AsyncConnection` (#282)** — PEP 249's optional extension recommends that the standard exception classes (`Warning`, `Error`, `InterfaceError`, `DatabaseError`, `DataError`, `OperationalError`, `IntegrityError`, `InternalError`, `ProgrammingError`, `NotSupportedError`) be accessible as attributes of the `Connection` object, so multi-connection code can catch errors specific to a driver without importing its module. All ten classes are now set as class attributes on the shared `ConnectionCommonMixin`, so both sync `Connection` and `AsyncConnection` (and their instances) expose them with identity preserved — e.g. `conn.IntegrityError is pycubrid.IntegrityError`. Additive, backward-compatible surface change (`api-baseline.json` regenerated) by @yeongseon.
-- **`Lob` now supports client-side lifecycle management — `close()`, context-manager (`with`), and a closed-state guard (#268)** — the CUBRID CAS wire protocol has **no** LOB release/free/close opcode (function codes are contiguous: `LOB_NEW=35`, `LOB_WRITE=36`, `LOB_READ=37`, `END_SESSION=38`), and the reference JDBC driver's `Blob.free()` is likewise purely client-side. LOB handles are therefore connection/session-scoped and reclaimed only when the owning connection/session closes. `Lob.close()` mirrors this: it is idempotent, performs **no** network I/O, and simply invalidates the Python object so subsequent `read()`/`write()` raise `InterfaceError("LOB is closed")`. `Lob` is now usable as a context manager (`__exit__` closes without suppressing exceptions). The `lob_handle`/`lob_type` properties remain readable after close for introspection. The class docstring documents the connection-scoped semantics. Contributed by @yeongseon.
-- **`Lob` now rejects async connections instead of silently producing un-awaited coroutines (#266)** — `Lob` drives its connection *synchronously* (`_send_and_receive` with no `await`), but `AsyncConnection._send_and_receive` is a coroutine. A `Lob` bound to an `AsyncConnection` (via direct construction — `Lob` is exported) therefore called an async method without awaiting it, silently getting a coroutine object back and emitting "coroutine was never awaited" warnings. `Lob.__init__` and `Lob.create()` now detect an async connection (`inspect.iscoroutinefunction`) and raise `NotSupportedError` *before* any packet is sent; async LOB support is not implemented. `AsyncConnection.create_lob()` (previously absent, raising `AttributeError`) now exists and raises the same `NotSupportedError` for a clear, discoverable failure. Contributed by @yeongseon.
-
-### Changed
-
-- **Ruff lint rule selection now declared explicitly (#247)** — `pyproject.toml` configured ruff but never set `[tool.ruff.lint] select`, so `ruff check` inherited ruff's implicit defaults. Ruff expanded that default set in 0.16 (59 → 413 rules against this repo's config), which is why #245 (`0.15.22 → 0.16.1`) failed lint with 237 errors in untouched code. Pinning the ruff *version* in #236 stopped unpinned installs from drifting, but could not survive the bump itself — the rule set is now pinned too, via `select = ["E4", "E7", "E9", "F"]`, which is exactly what ruff selected by default through 0.15.x (same 59 rules under both versions) by @paikend.
-- **Corrected the `Documentation` project URL and added a `Changelog` URL in packaging metadata (#269)** — `[project.urls].Documentation` pointed at the GitHub source tree (`.../tree/main/docs`) rather than the published docs site; it now points to `https://cubrid-lab.github.io/pycubrid/` (matching the README badge and `mkdocs.yml`). A `Changelog` URL (`.../blob/main/CHANGELOG.md`) was also added, mirroring sqlalchemy-cubrid. Packaging metadata only; no code or runtime behavior change. Contributed by @yeongseon.
-- **Renamed the example table `cookbook_users` to `users` consistently across all documentation surfaces (#270)** — the placeholder name appeared in 81 places across `README.md`, all five translated READMEs (`docs/README.{ko,zh,hi,de,ru}.md`), `docs/CONNECTION.md`, `docs/EXAMPLES.md`, `docs/TYPES.md`, and the generated `docs/llms-full.txt`. Documentation only; no code or runtime behavior change. Contributed by @yeongseon.
-- **Binding a Python collection as a single parameter now raises an actionable error message (#287)** — passing a `list`, `tuple`, `set`, `frozenset`, or `dict` as one bound value previously raised the generic `ProgrammingError("unsupported parameter type")`. It now raises `ProgrammingError` with a message that names the collection case and points at the fix: pycubrid does **not** auto-expand `IN (?, ?, ...)`, so placeholders must be expanded explicitly in the SQL. The exception class is unchanged (still `ProgrammingError`) and the message text remains non-contractual; other unsupported types keep the generic message. See [docs/PARAMETER_BINDING.md](https://github.com/cubrid-lab/pycubrid/blob/v1.7.0/docs/PARAMETER_BINDING.md#type-mapping-guarantees) by @yeongseon.
+- Both connection types expose PEP 249 exception classes. Sync LOB objects support `with` and local `close()`; the server reclaims the handle when its session ends. LOB operations on async connections are rejected. ([#284](https://github.com/cubrid-lab/pycubrid/pull/284), [#276](https://github.com/cubrid-lab/pycubrid/pull/276), [#277](https://github.com/cubrid-lab/pycubrid/pull/277)) by @yeongseon.
 
 ### Fixed
 
-- **Backslash-escape mode is now auto-negotiated from the server, fixing silent string corruption (#255, #263, #264, #292, #300)** — CUBRID's `no_backslash_escapes` system parameter defaults to `yes` (a backslash is an ordinary literal character), but pycubrid defaulted its client-side flag to `False` and unconditionally doubled backslashes. Against a stock server this silently corrupted data: `C:\temp\file` (12 chars) was stored as `C:\\temp\\file` (14 chars), and `regex \d+` became `regex \\d+`. LIKE metacharacters (`%`, `_`) were never escaped and remain untouched. When `no_backslash_escapes` is not passed explicitly, `Connection`/`AsyncConnection` now probe the live server once at connect time with `SELECT CHAR_LENGTH('\\')` (#255): a result of `2` selects literal mode (`True`, no doubling) and `1` selects escape-processing mode (`False`). Passing `no_backslash_escapes=True|False` explicitly skips the probe, and then no probe transaction is opened. If the probe raises or returns any other length, connect now raises `OperationalError` instead of silently falling back to `False` with a logged warning (#263); that fallback could pick the wrong escaping mode and corrupt string literals or enable SQL injection. **Behavior change:** connections that previously succeeded with a mis-detected mode now raise at connect time, so pass `no_backslash_escapes` explicitly when the probe cannot run. Three follow-ups make the negotiation safe in practice. `AsyncConnection.connect()` now runs the sync order (connect, negotiate escapes, apply autocommit) behind a one-time setup gate, so another task's query can no longer run before the escape mode is pinned (#264); the setup task's own probe bypasses the gate, a setup failure propagates to waiting tasks, and transparent reconnect never re-probes. The probe transaction is now rolled back on every exit path (success, unexpected result or probe error), so a new connection, including one created with `autocommit=True`, is no longer handed over with a lingering driver-started transaction that could make CUBRID reject a follow-up operation such as SQLAlchemy setting `isolation_level` on a new pooled connection (#292). If that rollback itself fails, the connection is closed and `OperationalError` is raised so it can never be reused in an unknown transaction state, unless a probe error is already propagating, in which case that original error is preserved and the connection is still closed (#300). No public API change beyond the connect-time error. See [docs/PARAMETER_BINDING.md](https://github.com/cubrid-lab/pycubrid/blob/v1.7.0/docs/PARAMETER_BINDING.md#escape-mode-negotiation) by @yeongseon.
-- **`TIMESTAMPTZ`/`TIMESTAMPLTZ` reads no longer crash with "malformed response from broker" (#289)** — `PacketReader._parse_timestamptz` decoded the timezone-aware timestamp types using the 7-short / 14-byte `DATETIMETZ` layout (which carries a millisecond field). But `TIMESTAMPTZ`/`TIMESTAMPLTZ` are **second-precision**: their wire layout is 6 shorts (12 bytes, no millisecond field) followed by the timezone string. The parser therefore over-read the first 2 bytes of the timezone string as a `ms` value and computed `ms * 1000`, which overflowed `datetime`'s "microsecond must be in 0..999999" range whenever those bytes were non-trivial (e.g. a leading `"As"` from `Asia/Seoul` = 16755 → 16755000 µs). The resulting `ValueError` surfaced as `OperationalError("malformed response from broker")`, making any `SELECT` of a `TIMESTAMPTZ`/`TIMESTAMPLTZ` column unreadable. `_parse_timestamptz` now reads the correct 12-byte second-precision layout (microsecond fixed to 0), and `DATETIMETZ`/`DATETIMELTZ` get their own `_parse_datetimetz` reader that keeps the 14-byte millisecond layout; a shared `_attach_timezone_suffix` helper parses the trailing timezone string for both. See [docs/TYPES.md](https://github.com/cubrid-lab/pycubrid/blob/v1.7.0/docs/TYPES.md) by @yeongseon.
-- **`CUBRIDIsolationLevel.DEFAULT` corrected from `0x01` to `0x04` (READ COMMITTED) (#285)** — the enum advertised `DEFAULT = 0x01`, which aliases the lowest legacy pre-MVCC level (`COMMIT_CLASS_UNCOMMIT_INSTANCE`), not CUBRID's actual server default. CUBRID's default transaction isolation is **READ COMMITTED**, i.e. `REP_CLASS_COMMIT_INSTANCE = 0x04` (verified on live CUBRID 11.2: `GET TRANSACTION ISOLATION LEVEL` returns `4` on a fresh connection). `DEFAULT` now aliases `0x04`. The accompanying test that asserted `DEFAULT == 0x01` was fossilizing the wrong value and is corrected. A class-docstring note also records that CUBRID's MVCC engine (10.0+) only accepts levels `0x04`/`0x05`/`0x06`; the lower codes remain for protocol/back-compat reference only. This is a constant used for reference; the driver's connection logic does not consume it, so no runtime path changes. Contributed by @yeongseon.
-- **Placeholder tokenizer is now CUBRID-dialect-aware (#265)** — `split_on_placeholders()` (which `bind_parameters()` uses to locate `?` placeholders) only understood ANSI single-quoted strings (`''` doubling), double-quoted identifiers, `--` line comments, and `/* */` block comments. A `?` inside CUBRID-specific lexical contexts was mis-detected as a real placeholder, throwing `wrong number of parameters` or interpolating into the wrong position. The tokenizer now also honours: backslash escapes inside single-quoted strings when the connection's `no_backslash_escapes` is `False` (so `\'` does not terminate the literal and `\\` is a literal backslash — `''` doubling stays valid in both modes; the standalone default `no_backslash_escapes=True` preserves the previous behaviour and matches CUBRID's server default), `//` C++-style line comments, and backtick (`` `id` ``) and bracket (`[id]`) quoted identifiers (first closing delimiter terminates). `bind_parameters()` now threads the connection's `no_backslash_escapes` through to the tokenizer for consistency with `escape_string()`. **Known limitation:** double quotes are treated as identifier delimiters, correct for CUBRID's default `ansi_quotes=yes`; SQL relying on `ansi_quotes=no` (where `"` delimits strings) is not specially handled, as pycubrid does not track that parameter. Contributed by @yeongseon.
-- **Closed a `bool | None` type hole around the negotiated escape mode (#267)** — the cursor parameter-binding mixin declared `_connection: Any`, which masked from mypy that `Connection._no_backslash_escapes` is `bool | None` (unset until negotiated) while `bind_parameters()`/`format_parameter()` require a concrete `bool`. `CursorParamsMixin` is now `Generic` over the concrete connection type (bound to a minimal `_EscapeModeSource` protocol), `Cursor`/`AsyncCursor` specialise it (`CursorParamsMixin[Connection]` / `[AsyncConnection]`), and a new `_resolve_escape_mode()` narrows the value — raising `InterfaceError` if the mode is read before negotiation instead of silently mis-escaping. `AsyncCursor.__init__` is also tightened from `connection: Any` to `AsyncConnection`. No public behaviour change; mypy now catches misuse. Contributed by @yeongseon.
-- **`Lob.read()` now rejects overlong server responses and invalid arguments (#268)** — `read()` returned `packet.lob_data` without checking it against the requested `length`, so a misbehaving server or corrupted transport could hand back more bytes than asked for. `read()` now raises `OperationalError` when the returned length exceeds the requested length, and both `read()`/`write()` validate that `offset` (and, for `read`, `length`) are non-negative, raising `InterfaceError` before any packet is sent. Contributed by @yeongseon.
-- **`format_parameter` now rejects the Ctrl-Z (`0x1A`) byte in string parameters instead of emitting a raw control byte (#271)** — `escape_string()` previously prefixed `0x1A` with a backslash while leaving the raw control byte in the literal, even though CUBRID's SQL grammar defines **no** safe literal escape for it (there is no MySQL-style `\Z`, and the escape had no effect under CUBRID's default `no_backslash_escapes=yes`). Embedding `0x1A` is now rejected with `ProgrammingError("string parameter contains Ctrl-Z (0x1A) byte")` in **both** escape modes, consistent with the existing null-byte rejection. **Behavior change:** strings containing `0x1A` that previously produced a (malformed) literal now raise at bind time. The issue's two other claims were investigated and **rejected as invalid** against the CUBRID manual: `TIME` has second resolution (its literal grammar allows only `'HH:MI:SS'`), so dropping microseconds is correct; and CUBRID accepts scientific/exponential numeric literals (an `E`-form number is parsed as `DOUBLE`), so `str()`'s exponent output (e.g. `1e+20`) is a valid literal. Both are now pinned by tests. Contributed by @yeongseon.
-- **`_extract_first_keyword()` now strips CUBRID C++-style `//` line comments (#256)** — the leading-comment stripper used by `executemany()` to detect the statement's DML verb only skipped `/* */` block comments and `--` ANSI line comments, so a statement prefixed with a `//` line comment (a valid CUBRID comment style) had its verb mis-detected and could be excluded from batch execution. `_RE_LEADING_COMMENTS` now also skips `//` line comments to EOL/EOF, keeping it consistent with the comment styles already honoured by `split_on_placeholders()` (#265) by @yeongseon.
+- Placeholder scanning follows CUBRID quoting and comment rules. SQL that relies on `ansi_quotes=no` is not handled. Ctrl-Z in string parameters is rejected, and passing a collection as one bind value now gives an actionable error. ([#274](https://github.com/cubrid-lab/pycubrid/pull/274), [#278](https://github.com/cubrid-lab/pycubrid/pull/278), [#288](https://github.com/cubrid-lab/pycubrid/pull/288)) by @yeongseon.
 
-### Documentation
+- `TIMESTAMPTZ` and `TIMESTAMPLTZ` now decode at second precision. `CUBRIDIsolationLevel.DEFAULT` represents READ COMMITTED (`0x04`). ([#296](https://github.com/cubrid-lab/pycubrid/pull/296), [#286](https://github.com/cubrid-lab/pycubrid/pull/286)) by @yeongseon.
 
-- **Added an Acknowledgments section and a `NOTICE` file crediting the CUBRID Node.js driver ([node-cubrid](https://github.com/CUBRID/node-cubrid), © 2008–2012 Search Solution Corporation, BSD-3-Clause)** — during pycubrid's initial development, node-cubrid was consulted as a reference implementation to understand CUBRID's CAS wire protocol (packet structure and function codes). This is recorded as an acknowledgment in `README.md`, `docs/README.ko.md`, and the new `NOTICE` file. Documentation only; no code or runtime behavior change. Contributed by @yeongseon.
+### CI
+
+- Ruff checks use an explicit rule set so dependency updates keep the intended lint coverage. ([#248](https://github.com/cubrid-lab/pycubrid/pull/248)) by @paikend.
 
 ## [1.6.2] - 2026-08-06
 
