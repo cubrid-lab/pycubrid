@@ -107,3 +107,73 @@ def test_failed_server_info_is_unavailable_and_sanitized(
     assert info["reason"] == "readiness failed: authentication failed for ***"
     assert secret not in sidecar.read_text(encoding="utf-8")
     assert "version" not in info
+
+
+def _run_failing_probe(
+    monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> tuple[int, MagicMock, MagicMock]:
+    main, endpoint_helpers = _load_wait_command()
+    probe = MagicMock(side_effect=OSError("broker unavailable"))
+    sleep = MagicMock()
+    monkeypatch.setattr(endpoint_helpers, "resolve_endpoint", MagicMock(return_value=_endpoint()))
+    monkeypatch.setattr(endpoint_helpers, "probe", probe)
+    monkeypatch.setattr("time.sleep", sleep)
+    return main(["wait_for_cubrid.py", *args]), probe, sleep
+
+
+def test_single_failed_attempt_does_not_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    status, probe, sleep = _run_failing_probe(monkeypatch, ["1", "60"])
+
+    assert status == 1
+    assert probe.call_count == 1
+    sleep.assert_not_called()
+
+
+def test_sleeps_only_between_attempts(monkeypatch: pytest.MonkeyPatch) -> None:
+    status, probe, sleep = _run_failing_probe(monkeypatch, ["3", "0.5"])
+
+    assert status == 1
+    assert probe.call_count == 3
+    assert sleep.call_args_list == [call(0.5), call(0.5)]
+
+
+def test_zero_sleep_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    status, probe, _ = _run_failing_probe(monkeypatch, ["2", "0"])
+
+    assert status == 1
+    assert probe.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["0"],
+        ["-1"],
+        ["abc"],
+        ["1.5"],
+        ["2", "-1"],
+        ["2", "nan"],
+        ["2", "inf"],
+        ["2", "-inf"],
+        ["2", "abc"],
+    ],
+)
+def test_invalid_retry_arguments_are_rejected_before_probing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], args: list[str]
+) -> None:
+    main, endpoint_helpers = _load_wait_command()
+    resolve = MagicMock()
+    probe = MagicMock()
+    sleep = MagicMock()
+    monkeypatch.setattr(endpoint_helpers, "resolve_endpoint", resolve)
+    monkeypatch.setattr(endpoint_helpers, "probe", probe)
+    monkeypatch.setattr("time.sleep", sleep)
+
+    with pytest.raises(SystemExit) as excinfo:
+        main(["wait_for_cubrid.py", *args])
+
+    assert excinfo.value.code == 2
+    assert capsys.readouterr().err
+    resolve.assert_not_called()
+    probe.assert_not_called()
+    sleep.assert_not_called()

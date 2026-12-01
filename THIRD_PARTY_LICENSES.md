@@ -66,7 +66,9 @@ directories: the same files were copied into `site/assets/`, only
 `assets/javascripts/bundle.*.min.js` and its source map changed, the source map
 still lists the same five npm packages (clipboard, escape-html, focus-visible,
 RxJS and tslib) with the same license notices, and the HTML pages differ only in
-the bundle's file name and the generator tag.
+the bundle's file name and the generator tag. The same comparison for 9.8.2
+found identical files under `site/assets/`; the HTML pages differ only in the
+generator tag.
 
 A theme upgrade can change these files, so when a pull request (including a
 Dependabot update) changes the `mkdocs-material` version, rebuild the site,
@@ -90,7 +92,7 @@ site redistributes them unmodified:
 
 | Asset in `site/` | Component | License | Evidence |
 |---|---|---|---|
-| `assets/stylesheets/main.*.min.css`, `assets/stylesheets/palette.*.min.css`, `assets/javascripts/bundle.*.min.js`, `assets/images/favicon.png` (copied but not referenced, because `mkdocs.yml` sets its own favicon), and the HTML layout of every page, rendered from the theme's templates | Material for MkDocs 9.8.1 (Martin Donath) | MIT | Package metadata `License-Expression: MIT` and the wheel's `LICENSE` file |
+| `assets/stylesheets/main.*.min.css`, `assets/stylesheets/palette.*.min.css`, `assets/javascripts/bundle.*.min.js`, `assets/images/favicon.png` (copied but not referenced, because `mkdocs.yml` sets its own favicon), and the HTML layout of every page, rendered from the theme's templates | Material for MkDocs 9.8.2 (Martin Donath) | MIT | Package metadata `License-Expression: MIT` and the wheel's `LICENSE` file |
 | Compiled into `assets/javascripts/bundle.*.min.js` | clipboard.js 2.0.11 | MIT | "Licensed MIT" header in the source embedded in the bundle's source map |
 | Compiled into `assets/javascripts/bundle.*.min.js` | escape-html | MIT | "MIT Licensed" header in the embedded source |
 | Compiled into `assets/javascripts/bundle.*.min.js` | tslib (Microsoft) | 0BSD | The 0BSD permission text in the embedded source header |
@@ -352,7 +354,7 @@ regenerating the tables, not by the test.
 | mergedeep | 1.3.4 | MIT License | Permissive | https://github.com/clarketm/mergedeep |
 | mkdocs | 1.6.1 | BSD-2-Clause | Permissive | https://github.com/mkdocs/mkdocs |
 | mkdocs-get-deps | 0.2.2 | MIT | Permissive | https://github.com/mkdocs/get-deps |
-| mkdocs-material | 9.8.1 | MIT | Permissive | https://github.com/squidfunk/mkdocs-material |
+| mkdocs-material | 9.8.2 | MIT | Permissive | https://github.com/squidfunk/mkdocs-material |
 | mkdocs-material-extensions | 1.3.1 | MIT | Permissive | https://github.com/facelessuser/mkdocs-material-extensions |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | Permissive | https://github.com/pypa/packaging |
 | paginate | 0.5.7 | MIT License | Permissive | https://github.com/Signum/paginate |
