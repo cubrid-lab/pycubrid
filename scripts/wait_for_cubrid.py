@@ -24,6 +24,10 @@ both answered from ``/etc/hosts``, so a failed lookup is not a transient DNS err
 Usage:
     python scripts/wait_for_cubrid.py [attempts] [sleep_seconds] [--server-info PATH]
 
+``attempts`` must be a positive integer and ``sleep_seconds`` a finite number of at
+least 0; anything else is rejected at parsing with exit code 2. It sleeps only between
+attempts, never after the last failed probe.
+
 Exit codes:
     0 - broker reachable
     1 - broker never became ready within the retry budget, or its database is
@@ -35,6 +39,7 @@ from __future__ import annotations
 import importlib.util
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -132,10 +137,32 @@ def _stale_host_hint(exc: BaseException) -> str | None:
     return None
 
 
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid attempt count: {text!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"attempts must be at least 1, got {value}")
+    return value
+
+
+def _finite_nonnegative_float(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid sleep duration: {text!r}") from None
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError(
+            f"sleep seconds must be a finite number of at least 0, got {text!r}"
+        )
+    return value
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("attempts", nargs="?", type=int, default=30)
-    parser.add_argument("sleep_seconds", nargs="?", type=float, default=5.0)
+    parser.add_argument("attempts", nargs="?", type=_positive_int, default=30)
+    parser.add_argument("sleep_seconds", nargs="?", type=_finite_nonnegative_float, default=5.0)
     parser.add_argument("--server-info", type=Path)
     args = parser.parse_args(argv[1:])
     attempts = args.attempts
@@ -170,7 +197,8 @@ def main(argv: list[str]) -> int:
                 sys.stdout.flush()
                 print(hint, file=sys.stderr)
                 return 1
-            time.sleep(sleep_s)
+            if i < attempts:
+                time.sleep(sleep_s)
             continue
         print(f"CUBRID {endpoint.describe()} ready")
         if args.server_info is not None:
