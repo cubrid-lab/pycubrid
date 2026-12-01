@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Performance
 
+- **Large LOB reads retain fewer temporary bytes** — Multi-reply `Lob.read()` calls accumulate data in a growing buffer instead of retaining every reply until a final join. Single-reply reads still return the original bytes; request offsets, short reads and errors are unchanged ([#1306](https://github.com/cubrid-lab/pycubrid/issues/1306)).
+
 - **`fetchall()` avoids a temporary copy of wholly unread pages (#1305)** — sync and async cursors extend the result directly from those pages, retaining the slice for a partially consumed first page. Row order, fresh result lists, buffer release and recovery of rows before a later `DataError` are unchanged. An opt-in offline benchmark isolates pre-decoded page assembly; no live CUBRID throughput improvement is claimed.
 
 ### Documentation
