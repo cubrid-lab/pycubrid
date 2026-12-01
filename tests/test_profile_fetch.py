@@ -27,7 +27,9 @@ def test_fetch_parser_rejects_invalid_counts(option, value, capsys) -> None:
 
 
 def test_fetch_parser_accepts_positive_counts() -> None:
-    args = profile_fetch._build_parser().parse_args(["--rows", "1", "--iterations", "2", "--fetch-size", "3"])
+    args = profile_fetch._build_parser().parse_args(
+        ["--rows", "1", "--iterations", "2", "--fetch-size", "3"]
+    )
     assert (args.rows, args.iterations, args.fetch_size) == (1, 2, 3)
 
 
