@@ -142,65 +142,37 @@ Opt-in `pycubrid.compat.native` connections now support first-row schema lookup 
 
 ## [1.15.0] - 2026-10-27
 
-This release improves reproducible test-result reporting and documentation presentation. `make verify` now records per-phase summaries, artifacts and interrupted or incomplete outcomes; it does not change ordinary driver query behavior.
+`make verify` now records an overall outcome and per-phase results, including failures and interruptions. The driver’s query behavior is unchanged.
 
 ### Added
 
-- **`make verify` writes an aggregate summary under `test-results/verify/` (#1053)** — the
-  recipe now `exec`s `scripts/run_verify.py`, which runs `check`, `test` and `integration`
-  in order and always writes `summary.json` (overall `PASS`/`FAIL`/`INCOMPLETE` and one entry
-  per phase, `NOT_RUN` for a phase that never started), `junit/<lane>.xml` copies and the live
-  lane's `environment.json`, also after a failure or a signal. Configured test passwords are
-  masked in every copy; a missing or unreadable lane summary or a failed copy is never `PASS`.
-  The runner forwards the first SIGINT, SIGTERM or SIGHUP to the running phase as SIGTERM and
-  exits 128 + N; `make integration` now `exec`s its runner and also cleans up on SIGHUP.
-  `make -n verify` writes nothing. Development tooling only; the driver API and runtime are
-  unchanged ([#1054](https://github.com/cubrid-lab/pycubrid/pull/1054)) ([a7e0be2](https://github.com/cubrid-lab/pycubrid/commit/a7e0be2a80f79331cbdf4fec8770c5c3ab645ea4)). Contributed by @yeongseon.
+- **Verification results:** Find `summary.json`, per-lane JUnit copies and live environment metadata under `test-results/verify/`. Phases that never started are marked NOT_RUN; missing, unreadable or incomplete evidence cannot produce PASS. Configured test passwords are masked in the copies. [#1054](https://github.com/cubrid-lab/pycubrid/pull/1054) by @yeongseon.
 
 ### Documentation
 
-- **README and docs site show the updated brand icon (#1058, #1060, #1069, #1071)** — the icon URL pinned in the README, its translations and `mkdocs.yml` (logo and favicon) was moved to a newer brand revision four times during this release: `8aa81b7` (approved CUBRID Lab icon, [#1059](https://github.com/cubrid-lab/pycubrid/pull/1059), ([a3f7d6b](https://github.com/cubrid-lab/pycubrid/commit/a3f7d6bb30652a592d43a8f492cc88bdcd5d459c))), `38b4646` (redesigned Driver icon, [#1061](https://github.com/cubrid-lab/pycubrid/pull/1061), ([675739e](https://github.com/cubrid-lab/pycubrid/commit/675739ee5fc541fac02f6b289aa533eeb42daba8))), `538bad3` (Python Yellow keyline that keeps the cube silhouette of the organization emblem, [#1070](https://github.com/cubrid-lab/pycubrid/pull/1070), ([223d83a](https://github.com/cubrid-lab/pycubrid/commit/223d83a85e187d766f3b256790b3f15671ecd5d0))) and finally `3a385be` (Python Yellow icons draw white role marks on a bare cube like every other language, [#1072](https://github.com/cubrid-lab/pycubrid/pull/1072), ([5dcd360](https://github.com/cubrid-lab/pycubrid/commit/5dcd3608bac3d1e3f71ba85e636a5de6eb974c79))), which this release ships. Documentation only; behavior is unchanged. Contributed by @yeongseon.
+- **Profiling:** The profilers now warn that they write to the target database. [#1063](https://github.com/cubrid-lab/pycubrid/pull/1063) by @paikend and @yeongseon.
 
-- **Profilers warn that they write to the target database** ([#1063](https://github.com/cubrid-lab/pycubrid/issues/1063)) ([1789ebc](https://github.com/cubrid-lab/pycubrid/commit/1789ebc32fab0a2648cbad21f567e3da32ed1e53)), refs [#918](https://github.com/cubrid-lab/pycubrid/issues/918). Contributed by @paikend.
+- **Brand icon:** The README and documentation site use the updated CUBRID Lab Driver icon. [#1072](https://github.com/cubrid-lab/pycubrid/pull/1072) by @yeongseon.
 
 ### CI
 
-- **CI installs third-party dependencies from a committed `uv.lock`** — CI, full
-  integration and documentation jobs install locked, hash-checked wheels with source builds
-  disabled, and build the trusted checkout separately with its locked backend. Dependabot
-  updates `pyproject.toml` and `uv.lock` together through its uv ecosystem. Python 3.15 uses a
-  documented pure Python PyYAML 6.0.3 wheel until upstream provides a compatible wheel. No
-  driver API or runtime behaviour changes ([#981](https://github.com/cubrid-lab/pycubrid/pull/981)) by @ryanduguid.
+- **Dependencies:** CI uses hash-checked wheels from `uv.lock` and builds the trusted checkout separately with its locked backend. A documented pure-Python PyYAML wheel covers Python 3.15. [#981](https://github.com/cubrid-lab/pycubrid/pull/981) by @ryanduguid and @yeongseon.
 
 ### Tests
 
-- **Makefile tests are isolated from the outer `make` and the repository's results (#1052)** —
-  the tests that run the real Makefile now drop `MAKEFLAGS`, `MFLAGS`, `MAKEOVERRIDES`,
-  `MAKELEVEL` and every variable the Makefile assigns from the child environment, so
-  `make test PYTHON=.venv/bin/python` (or an exported `CUBRID_TEST_PORT`) no longer replaces
-  the defaults they assert. The test that runs the real `make test` recipe writes its results
-  under its temporary directory instead of deleting the checkout's `test-results/test/`,
-  which a `make verify` in the same checkout reads. No Makefile, driver or runtime change. Contributed by @yeongseon.
+- **Makefile:** Tests isolate their make environment and result files from the caller’s checkout. [#1056](https://github.com/cubrid-lab/pycubrid/pull/1056) by @yeongseon.
 
 ## [1.14.0] - 2026-10-25
 
-This release changes developer verification: `make verify` now runs the live CUBRID integration lane after static and offline checks. A machine running that command therefore needs Docker and a working test broker; `make test` stays offline. The specific CI and failure behavior is documented below.
+`make verify` now requires Docker and a working CUBRID test broker. To keep the previous offline-only verification, run `make check test`.
 
 ### Changed
 
-- **`make verify` now runs the live integration lane (#1022)** — it runs `make check`, the
-  offline `make test` and then the managed `make integration` lane, so it needs Docker and fails
-  when CUBRID never becomes ready or every live test skips. The live lane starts only after
-  the offline tests pass. `make test` stays offline and needs no Docker or database; use
-  `make check test` for the former offline-only `make verify`. Development tooling only; the
-  driver API and runtime are unchanged ([#1050](https://github.com/cubrid-lab/pycubrid/pull/1050)) ([4f63593](https://github.com/cubrid-lab/pycubrid/commit/4f63593d3d7e456edececf75ba566d9ed65f758f)). Contributed by @yeongseon.
+- **Local verification:** After static and offline checks pass, `make verify` runs the managed live integration lane. It fails if the broker never becomes ready or every live test skips. Driver behavior is unchanged. [#1050](https://github.com/cubrid-lab/pycubrid/pull/1050) by @yeongseon.
 
 ### CI
 
-- **Every new issue starts in `status: needs triage` (#1033)** — the issue forms add the
-  label and `issue-triage.yml` adds it to every opened issue instead of only to issues with
-  incomplete titles or labels; the unused `scripts/check_issue_metadata.py` check is removed.
-  Priority and size are still set by a maintainer, who removes the label after triage. Contributed by @yeongseon.
+- **Issue triage:** Every new issue receives the needs-triage label; maintainers classify it and set priority and size. [#1035](https://github.com/cubrid-lab/pycubrid/pull/1035) by @yeongseon.
 
 ## [1.13.5] - 2026-10-25
 
@@ -212,135 +184,43 @@ This documentation-only release clarifies contributor attribution and the valida
 
 ## [1.13.4] - 2026-10-24
 
-This maintenance release improves the safety of stored test-run metadata by masking common password and secret patterns; it also records the corresponding documentation changes. Redaction is best-effort and does not replace keeping credentials out of command lines.
+Stored integration test results now mask common command-line credentials. Keep real credentials off command lines because the masking is best effort.
 
 ### Fixed
 
-- **`environment.json` masks credentials in the saved command (#1042)** —
-  `scripts/report_results.py` copied the `--command` text verbatim, so an authenticated URL
-  or a password assignment on the command line could be written to `test-results/` and its
-  uploaded artifact. The password of a `scheme://user:password@host` URL and the value of a
-  `password`, `passwd`, `pwd`, `token`, `secret` or `api_key` key (`--password=x`,
-  `--password x`, `CUBRID_PASSWORD=x`) are now saved as `***`; any other command text is
-  unchanged. This is best-effort masking: keep real credentials off command lines. The
-  schema, statuses and exit codes are unchanged ([#1046](https://github.com/cubrid-lab/pycubrid/pull/1046), [80e9c07](https://github.com/cubrid-lab/pycubrid/commit/80e9c07caf8ccaabcbdc8caa0f0c4b03d197af0f)). Contributed by @yeongseon.
+- **Test artifacts:** `environment.json` masks passwords in authenticated URLs and values assigned to common password, token, secret and API-key options. Reporting statuses, exit codes and the metadata schema are unchanged. [#1046](https://github.com/cubrid-lab/pycubrid/pull/1046) by @yeongseon.
 
 ### Documentation
 
-* **examples:** add a bounded opt-in prepared executemany example and document prepared executemany batches ([#1039](https://github.com/cubrid-lab/pycubrid/issues/1039)) ([1f1ddd9](https://github.com/cubrid-lab/pycubrid/commit/1f1ddd994403e19eb8bfe0176cd9a4531189a62d)), refs [#891](https://github.com/cubrid-lab/pycubrid/issues/891) by @WilliamK112.
+- **Prepared batches:** A runnable example demonstrates bounded opt-in `executemany(prepared=True)` batches. [#1039](https://github.com/cubrid-lab/pycubrid/pull/1039) by @WilliamK112 and @yeongseon.
 
 ## [1.13.3] - 2026-10-24
 
-This is the next actually published release after v1.13.1. **v1.13.2 was never published**, so the release includes that candidate's intended changes along with the fixes documented below; do not treat v1.13.2 as an available PyPI or GitHub version.
-
-### Upgrade notes
-
-- **1.13.2 was never published (#1016).** Its cookbook candidate verification failed (the
-  pinned cookbook's `fundamentals/pandas/03_clean_and_transform` golden mismatched under
-  pandas 3.1.0), so no 1.13.2 tag, GitHub Release or PyPI version exists. 1.13.3 contains
-  every 1.13.2 change below; upgrade from 1.13.1 directly to 1.13.3.
+Upgrade directly from 1.13.1 to 1.13.3. The 1.13.2 candidate failed cookbook verification and was never tagged or published to GitHub Releases or PyPI; this release includes its intended changes. [#1016](https://github.com/cubrid-lab/pycubrid/pull/1016), [#1040](https://github.com/cubrid-lab/pycubrid/pull/1040) by @yeongseon.
 
 ### Added
 
-- **`make format-check` and `make verify` (#1007)** — `make format-check` runs only
-  `ruff format --check`; `make verify` runs `make check` and then `make test`, without
-  Docker. `scripts/run_integration.py` now runs the Docker integration lanes. Contributed by @yeongseon.
-- **`make docker-clean` (#1006)** — runs `docker compose down -v`: it removes the CUBRID
-  container, its network and the `cubrid-data` and `cubrid-databases` volumes with all test
-  data. It is now the only Make target that deletes them. Contributed by @yeongseon.
+- **Verification:** At this tag, `make verify` runs static checks and offline tests without Docker. `make format-check` checks formatting without editing. `make test` and `make integration` write structured results under `test-results/<lane>/`; a skipped lane cannot report PASS. [#1008](https://github.com/cubrid-lab/pycubrid/pull/1008), [#1028](https://github.com/cubrid-lab/pycubrid/pull/1028) by @yeongseon.
 
 ### Changed
 
-- **`make test` and `make integration` write `test-results/` (#1024)** — each run now leaves
-  `junit.xml`, `coverage.xml`, `summary.json` and `environment.json` (plus `service.log` after
-  a failed integration run) under `test-results/<lane>/`, and `scripts/report_results.py`
-  prints a one-line `PASS`, `FAIL` or `INCOMPLETE` verdict; a skipped or unexecuted lane is
-  never `PASS`. Exit codes and CI are unchanged. The directory is gitignored and `make clean`
-  removes it. `INTEGRATION_RESULTS` no longer defaults to `integration-results.xml` in the
-  repository root. Contributed by @yeongseon.
-- **Makefile targets have one meaning each (#1007)** — `make lint` runs only `ruff check` and
-  `make format` is the only target that modifies files. `make check` is the complete static
-  gate (`lint`, `format-check`, `typecheck`, `security`, `docs-reason-check`). `make doctor`
-  exits non-zero when a required tool is missing or fails `--version`. The tool variables
-  (`PIP`, `PYTEST`, `RUFF`, `MYPY`, `BANDIT`, `PRE_COMMIT`) can be overridden with `?=`, and
-  `make help` groups the targets by purpose. Contributed by @yeongseon.
-- **`make integration` and `make integration-tls` call `scripts/run_integration.py`
-  (#1007)** — the script owns the Compose lifecycle, readiness, signal handling, cleanup and
-  the every-test-skipped audit. Test selection, the pinned endpoint and volume handling are
-  unchanged (cleanup runs `docker compose down`, never `-v`), and cleanup now also runs when
-  `docker compose up` fails. Contributed by @yeongseon.
-- **`make docker-down` keeps the test data (#1006)** — it now runs `docker compose down`,
-  which removes the container and network but keeps the named data volumes, so the next
-  `make docker-up` opens the same database. It used to run `docker compose down -v` and
-  delete them; use `make docker-clean` for that. `make docker-up`, `make docker-down` and
-  `make docker-clean` pass `CUBRID_TEST_PORT` to Compose. Contributed by @yeongseon.
-- **The Compose broker listens only on `127.0.0.1` (#1006)** — `docker-compose.yml`
-  publishes it as `127.0.0.1:${CUBRID_TEST_PORT:-33000}:33000` instead of on every host
-  interface, so the test database is no longer reachable from other machines. Connections
-  to `localhost` or `127.0.0.1` on the host, `make integration` and the readiness probe are
-  unchanged. The readiness probe's stale-host hint now names `make docker-clean` as the
-  destructive fix. Contributed by @yeongseon.
+- **Docker lab:** The broker binds to loopback. `make docker-down` retains the named database volumes; `make docker-clean` deletes them and their data. Managed integration runs use isolated Compose projects and clean only their own resources. [#1020](https://github.com/cubrid-lab/pycubrid/pull/1020), [#1027](https://github.com/cubrid-lab/pycubrid/pull/1027) by @yeongseon.
 
 ### Deprecated
 
-- **`make check-all` (#1007)** — an alias of `make check` that prints a notice on stderr.
-  It will be removed after the next minor release; use `make check`. Contributed by @yeongseon.
-
-### Fixed
-
-- **`make integration` no longer attaches to or removes the `make docker-up` lab (#1021)** —
-  it used the default Compose project, so a run could attach to a manually started CUBRID and
-  remove its container and data volumes. Every `docker compose` call now uses a run-unique
-  project `pycubrid-it-<timestamp>-<pid>` (override with `INTEGRATION_PROJECT=<name>`; an
-  exported `COMPOSE_PROJECT_NAME` is ignored). The run refuses a project that already has a
-  container, volume or network (exit 1) and a second run of the same name (POSIX `flock`),
-  and cleans up only its own project with `docker compose -p <project> down -v`, so each run
-  starts from an empty database and leaves no volumes. Readiness, the lane audit and exit
-  statuses are unchanged ([#1027](https://github.com/cubrid-lab/pycubrid/pull/1027), [588cd8a](https://github.com/cubrid-lab/pycubrid/commit/588cd8affe771e1ca7b741b7022d84fa94e69a58)). Contributed by @yeongseon.
+- **Static checks:** Replace `make check-all` with `make check`. The alias now warns and was scheduled for removal after the next minor release. [#1008](https://github.com/cubrid-lab/pycubrid/pull/1008) by @yeongseon.
 
 ### Documentation
 
-- **CAS architecture and protocol concepts page (#1015)** — a new advanced overview,
-  `docs/CAS_OVERVIEW.md` with its Korean translation, listed under Reference in the site
-  navigation. It separates the Broker, the CAS process, the CAS wire protocol and CCI,
-  draws the pycubrid pure-Python path next to the `CUBRIDdb` → `_cubrid` → CCI path,
-  maps `connect()`, `execute()`, fetch, commit and close to function codes, and covers
-  the frame, the literal versus `executemany(..., prepared=True)` binding paths,
-  `CHECK_CAS`, unknown outcomes without replay, client-side TLS, and CUBRID CAS (Common
-  Application Server) versus Compare-And-Swap. `PROTOCOL.md` and `ARCHITECTURE.md` stay
-  authoritative; the README, the site index, the connection guide and both reference
-  pages link to the overview. No driver behavior changed ([#1019](https://github.com/cubrid-lab/pycubrid/pull/1019), [dd70ef1](https://github.com/cubrid-lab/pycubrid/commit/dd70ef1f2d05aa7e9cf2d619eedd28a294e24b73)). Contributed by @yeongseon.
-
-* **agents:** require repository-local issue authoring checks and enforce repository-local issue drafting ([#1014](https://github.com/cubrid-lab/pycubrid/issues/1014)) ([03ca2f9](https://github.com/cubrid-lab/pycubrid/commit/03ca2f96de47865cd3f596755b3bda8ae1156bae)) by @yeongseon.
-* **triage:** clarify PR overlap and execution precedence ([d2c9318](https://github.com/cubrid-lab/pycubrid/commit/d2c93180672105b46cf1d29797cc5808386a85d6)), refs [#1025](https://github.com/cubrid-lab/pycubrid/issues/1025) by @yeongseon.
+- **Architecture:** The advanced guide explains CUBRID CAS architecture and protocol concepts. [#1019](https://github.com/cubrid-lab/pycubrid/pull/1019) by @yeongseon.
 
 ### CI
 
-* **release:** verify against the current cookbook and restart after the abandoned 1.13.2 ([#1040](https://github.com/cubrid-lab/pycubrid/issues/1040)) ([be7817e](https://github.com/cubrid-lab/pycubrid/commit/be7817e17ec59397af105dfe193eee550afdd38c)), refs [#1016](https://github.com/cubrid-lab/pycubrid/issues/1016) by @yeongseon.
-
-- **Every live CI job runs the Make contract or documents why not (#1023)** — each live-CUBRID
-  job in `ci.yml`, `integration-full.yml` and `bug-hunt.yml` now carries a `# Not using make
-  integration because ...` comment, with the reasons listed per job in docs/DEVELOPMENT.md,
-  and `tests/test_workflow_make_contract.py` fails when a new live job has neither. No job,
-  step, permission, secret or trigger changed. Contributed by @yeongseon.
-
-- **CI publishes the test-results summary and uploads it on every run (#1024)** — the offline,
-  integration and TLS integration jobs of `ci.yml` and `integration-full.yml` add the
-  one-line summary to the job summary and upload `test-results/` as a 7-day artifact per
-  matrix entry, even when the job fails. Test selection, coverage, Codecov, permissions,
-  secrets and triggers are unchanged. Contributed by @yeongseon.
-
-- **The lint lanes run `make check` (#1007)** — `ci.yml`, its release copy in
-  `integration-full.yml` and `maintenance.yml` call `make check` instead of `make lint` (and,
-  in `maintenance.yml`, a separate Bandit command) by @yeongseon.
-- **mypy runs once per code pull request and not on docs-only ones (#1009)** — the always-on
-  `lint` job in `ci.yml` (and its copy in `integration-full.yml`) no longer runs `typecheck`;
-  mypy runs only in the `typecheck` job, which runs for code changes and is still required by
-  the CI gate. `make check` and `maintenance.yml` are unchanged. Contributed by @yeongseon.
+- **Test results:** Each live CUBRID CI job documents why it does not use `make integration`, and a test enforces this; CI uploads per-lane test summaries. Type checking runs once on code changes and skips documentation-only PRs. [#1036](https://github.com/cubrid-lab/pycubrid/pull/1036), [#1032](https://github.com/cubrid-lab/pycubrid/pull/1032), [#1010](https://github.com/cubrid-lab/pycubrid/pull/1010) by @yeongseon.
 
 ### Tests
 
-- **Offline tests for repository tooling** — new offline tests cover the benchmark regression report, the connection profiling cycles, the README translation-sync policy and the readiness retries of `scripts/wait_for_cubrid.py` (now in the tooling CI lane). Two behavior changes: the prepared-batch measurement CLI rejects non-positive `--rows` before any database work, and `scripts/generate_llms_full.py` fails before overwriting anything when a listed source page is missing ([#1029](https://github.com/cubrid-lab/pycubrid/pull/1029), [#1030](https://github.com/cubrid-lab/pycubrid/pull/1030), [#1031](https://github.com/cubrid-lab/pycubrid/pull/1031), [#1034](https://github.com/cubrid-lab/pycubrid/pull/1034), [#1037](https://github.com/cubrid-lab/pycubrid/pull/1037), [#1038](https://github.com/cubrid-lab/pycubrid/pull/1038)) by @WilliamK112 (first contribution 🎉).
+- **Repository tools:** Added offline coverage for benchmark reports, profiling, readiness retries and documentation checks. [#1029](https://github.com/cubrid-lab/pycubrid/pull/1029) by @WilliamK112 (first contribution 🎉), with [#1030](https://github.com/cubrid-lab/pycubrid/pull/1030), [#1031](https://github.com/cubrid-lab/pycubrid/pull/1031), [#1034](https://github.com/cubrid-lab/pycubrid/pull/1034), [#1037](https://github.com/cubrid-lab/pycubrid/pull/1037) co-authored by @yeongseon as was [#1029](https://github.com/cubrid-lab/pycubrid/pull/1029). [#1038](https://github.com/cubrid-lab/pycubrid/pull/1038) by @WilliamK112.
 
 ## [1.13.1] - 2026-10-21
 
@@ -420,139 +300,29 @@ This release distinguishes broker errors from server errors and fixes SQL litera
 
 ## [1.12.0] - 2026-10-12
 
-This release adds an **opt-in prepared batch** for synchronous and asynchronous `executemany(prepared=True)` using typed host variables and an EXECUTE_ARRAY request. Default literal batches remain unchanged; prepared mode has explicit statement, LOB/autocommit and error-handling limits detailed below.
+Ordinary sync and async cursors can opt into prepared DML batches and identify exactly which rows failed. The default remains literal batch execution.
 
 ### Added
 
-- **Opt-in prepared batch for `executemany()` (#839)** — `Cursor.executemany()`
-  and `AsyncCursor.executemany()` take a keyword-only `prepared=False`. With
-  `prepared=True`, an INSERT, UPDATE, DELETE or MERGE is sent as one `PREPARE`
-  and one `EXECUTE_ARRAY` request (function code 21) carrying every row's values
-  as typed host variables, instead of N rendered SQL literals. For 10,000-row
-  batches on CUBRID 10.2-11.4 it took 0.33-0.62x of the literal batch's time for
-  INSERT, UPDATE and DELETE and 0.12-0.21x for MERGE
-  ([PERFORMANCE.md](https://github.com/cubrid-lab/pycubrid/blob/v1.12.0/docs/PERFORMANCE.md#shipped-prepared-batch)). Every row is
-  still executed and only a failing row is undone, autocommit still commits each
-  successful row, the first failing row's error is raised with the same
-  exception mapping (an interrupted batch raises the interruption), and
-  `rowcount` is the sum of the per-row counts. Values use the #840 prepared
-  types; one column may mix types from row to row; `Set`/`Multiset`/`Sequence`
-  are sent as string-element collections (`Multiset` as SEQUENCE, because the
-  broker rejects the MULTISET bind kind). Rows may come from any iterable. Every
-  row is encoded before anything is sent, and errors name the position
-  (`rows[i][j]`) but never the value; after `PREPARE`, a server statement type
-  or marker count that does not match raises before any row runs. Other
-  statements raise `NotSupportedError` instead of falling back. A
-  `pycubrid.Lob` value is bound by its handle on the sync cursor with autocommit
-  off; with autocommit on it raises `NotSupportedError` before any request,
-  because each row's commit deletes the session's temporary LOB files and later
-  rows would fail (-1016). The async cursor rejects `Lob` values. With
-  autocommit on, the previous batch's handle is released on the next `PREPARE`,
-  as on `PREPARE_AND_EXECUTE` (#488). The default `executemany()` is unchanged.
-  See [API_REFERENCE.md](https://github.com/cubrid-lab/pycubrid/blob/v1.12.0/docs/API_REFERENCE.md) and
-  [PARAMETER_BINDING.md](https://github.com/cubrid-lab/pycubrid/blob/v1.12.0/docs/PARAMETER_BINDING.md) ([#848](https://github.com/cubrid-lab/pycubrid/pull/848)) ([7f1747d](https://github.com/cubrid-lab/pycubrid/commit/7f1747d006bf5ac13d009ac191794d6c5cc066ca)) by @yeongseon.
-- **Failed `executemany()` batch rows are reported (#841)** — when rows of a DML
-  batch fail, the server still runs the other rows, but the driver raised only the
-  first error and lost which rows failed. The raised exception keeps its class,
-  message, `code`, `errno` and `sqlstate`, and now also has `batch_index` (the row it
-  describes), `batch_errors` (`(index, error)` for every failed row, in order, each
-  mapped like the raised error) and `batch_rowcounts` (one count per executed row,
-  `-1` for a failed row). This applies to the literal batch, to
-  `executemany(..., prepared=True)` (an interrupted prepared batch names the
-  interrupted row) and to `executemany_batch()`, on the sync and async cursors.
-  Every other `DatabaseError` has the three attributes set to `None`. `rowcount`
-  stays `-1` after a partial failure; the applied rows can be counted from
-  `batch_rowcounts`. `BatchExecutePacket` keeps the statement order in a new
-  `row_results` and an `index` in each error, and rejects a reply whose executed
-  count is negative or larger than the batch, that stops early without an
-  interrupted (`ER_INTERRUPTED`) statement, or whose V3+ error row does not start
-  with `DBMS_ERROR_INDICATOR` (-2), none of which CAS sends. See
-  [API_REFERENCE.md](https://github.com/cubrid-lab/pycubrid/blob/v1.12.0/docs/API_REFERENCE.md#partial-failure-which-rows-failed) ([#852](https://github.com/cubrid-lab/pycubrid/pull/852)) ([b646cb6](https://github.com/cubrid-lab/pycubrid/commit/b646cb64873cf13c1eefc228559bb325dc549802)) by @yeongseon.
-- **Wider typed prepared parameters (#840)** — `pycubrid.compat.native`
-  `cursor.bind_param()` now sends `bool` (INT 1/0, the literal path's value),
-  64-bit `int` (BIGINT), `int` past 64 bits up to 38 digits and `Decimal`
-  (NUMERIC text), `float` (DOUBLE), `date`, `time` and naive `datetime` (DATE,
-  TIME, DATETIME), aware `datetime` (DATETIMETZ with the literal path's zone
-  text) and `bytes`/`bytearray` (VARBIT) as typed host variables. The checks
-  match the literal path: `nan`/`inf` raise `ProgrammingError`, more than 38
-  digits raise `DataError`, and forged subclasses are refused. An empty `bytes`
-  value raises `NotSupportedError`, because the broker reads a zero-length bind
-  as NULL. Existing INT32, string and NULL binds keep their exact bytes, and the
-  ordinary cursors' literal binding is unchanged. Host-variable coercion differs
-  from literal coercion in a few documented cases (a `float` is DOUBLE, not a
-  NUMERIC literal; conversion failures are server error -494); see
-  [Prepared host-variable mapping](https://github.com/cubrid-lab/pycubrid/blob/v1.12.0/docs/PARAMETER_BINDING.md#prepared-host-variable-mapping).
-  Round trips against the literal path pass on CUBRID 10.2, 11.0, 11.2 and
-  11.4. The encoder is shared so the planned opt-in `EXECUTE_ARRAY` batch path
-  (#839) can reuse it. ([#846](https://github.com/cubrid-lab/pycubrid/pull/846)) ([29fd19c](https://github.com/cubrid-lab/pycubrid/commit/29fd19cafc3af665c2f25664bca6caceff03b922)) Contributed by @yeongseon.
-- **`typing.Self` for context-manager and iterator returns (#689)** —
-  `Connection.__enter__`, `Cursor.__enter__` / `__iter__`, `Lob.__enter__`,
-  `AsyncConnection.__aenter__` and `AsyncCursor.__aenter__` / `__aiter__` are now
-  annotated `-> Self` instead of the concrete class, so subclasses keep their own
-  type in `with` / `async with` blocks and `for` / `async for` loops. A static
-  contract module, `tests/typing_self_contract.py`, is part of `make typecheck` and
-  fails mypy if any of these annotations regresses. Annotations only; no runtime
-  change. ([#689](https://github.com/cubrid-lab/pycubrid/issues/689)) ([a441d70](https://github.com/cubrid-lab/pycubrid/commit/a441d7092ab254b47aa4ae052d15238e669861de)) Contributed by @Jah-yee.
+- **Prepared batches:** Use `executemany(..., prepared=True)` for INSERT, UPDATE, DELETE or MERGE. Rows are encoded before I/O; invalid rows fail before execution. The server can apply other rows after a row fails, and autocommit commits each success. Sync LOB parameters require autocommit off; async LOBs and unsupported statements raise `NotSupportedError`. [#848](https://github.com/cubrid-lab/pycubrid/pull/848) by @yeongseon.
 
-### Changed
+- **Partial failures:** Inspect `batch_index`, `batch_errors` and `batch_rowcounts` on the raised exception for the affected rows. Failed rows have count −1; cursor `rowcount` remains −1 after partial failure. Available on sync and async literal and prepared DML batch paths. [#852](https://github.com/cubrid-lab/pycubrid/pull/852) by @yeongseon.
 
-- **Placeholder tokenisation cached per `executemany()` call (#837)** — the
-  literal batch path of `Cursor.executemany()` and `AsyncCursor.executemany()`
-  splits the SQL on its placeholders once per call instead of once per parameter
-  set, and an exact `tuple` or `list` parameter set skips the `typing.Sequence`
-  check. The rendered SQL is byte-identical (pinned against SQL rendered before
-  the change), and so are the errors and the row that raises them. For 10,000
-  five-parameter rows, client-side rendering went from 145 ms to 38.5 ms
-  offline and the client CPU inside a live `executemany()` from about 195 ms to
-  52-98 ms; the live wall time is dominated by the server. See
-  [PERFORMANCE.md](https://github.com/cubrid-lab/pycubrid/blob/v1.12.0/docs/PERFORMANCE.md#placeholder-tokenisation-cached-per-executemany-call) ([#853](https://github.com/cubrid-lab/pycubrid/pull/853)) ([98b8263](https://github.com/cubrid-lab/pycubrid/commit/98b8263ba8d17f022e232524c06590d80601b7da)) by @yeongseon.
-- **CUBRIDdb wrapper integers past 32 bits (#840)** — the
-  `pycubrid.compat.cubriddb` cursors pass `int` arguments to native
-  `bind_param()`, so a value past signed 32-bit now binds BIGINT (or NUMERIC
-  past 64 bits) instead of raising `DataError`. The wrapper still rejects
-  `bool`, `float`, `bytes` and temporal scalars. Contributed by @yeongseon.
+- **Prepared parameters:** Native binds accept BIGINT, NUMERIC up to 38 digits, DOUBLE, temporal values and binary data. Empty bytes are rejected because the broker would treat them as SQL NULL. Wrapper cursors now accept wider integer values; their other scalar restrictions remain. [#846](https://github.com/cubrid-lab/pycubrid/pull/846) by @yeongseon.
+
+- **Static typing:** Context managers and iterators retain their subclass type through `typing.Self`, without changing runtime behavior. [a441d70](https://github.com/cubrid-lab/pycubrid/commit/a441d7092ab254b47aa4ae052d15238e669861de) by @Jah-yee and @yeongseon.
+
+### Performance
+
+- **Literal batches:** Sync and async cursors tokenize placeholders once per batch, reducing client-side rendering work while preserving generated SQL and failures. [#853](https://github.com/cubrid-lab/pycubrid/pull/853) by @yeongseon.
 
 ### Documentation
 
-* **i18n:** update the Python requirement in the Chinese README ([#847](https://github.com/cubrid-lab/pycubrid/issues/847)) ([f0b09d2](https://github.com/cubrid-lab/pycubrid/commit/f0b09d240fadf13ec70787152b7a2a474880d349)) by @Vieta100-omo.
+- **Chinese README:** Updated the minimum supported Python version. [#847](https://github.com/cubrid-lab/pycubrid/pull/847) by @Vieta100-omo.
 
 ### CI
 
-- **The closing guard skips a multi-line link reference definition** — a `Closes` keyword
-  followed by a link reference definition whose destination or title continues on later
-  lines (so nothing renders between the keyword and `owner/repo#N`) is now blocked; the
-  change can only add blocking. Copilot found this in cubrid-lab/sqlalchemy-cubrid#822;
-  `pr-title.yml` stays byte-identical across pycubrid, sqlalchemy-cubrid, cubrid-mcp-server
-  and cubrid-cookbook-python. Contributed by @yeongseon.
-
-- **Generated issue references are written as "refs", not "closes", in `CHANGELOG.md` and the
-  release PR body** — release-please 17.6.0 labelled every trailing issue `closes`, so a
-  commit that only said `Refs #N` was listed as closing that issue and GitHub could close it
-  when the release PR merged. `scripts/compose_release_changelog.py` (shared with
-  sqlalchemy-cubrid and cubrid-mcp-server; cubrid-lab/sqlalchemy-cubrid#820,
-  cubrid-lab/sqlalchemy-cubrid#821, cubrid-lab/cubrid-mcp-server#280) and the **Prepare
-  release** workflow now rewrite them to `refs`; no permission changes (#850) by @yeongseon.
-
-- **The closing guard is the one shared with sqlalchemy-cubrid, cubrid-mcp-server
-  and cubrid-cookbook-python** — `pr-title.yml` is the shared file (a test pins the guard
-  block's SHA-256; the three sibling repositories take the same fix in their own pull
-  requests). It now also catches a closing keyword used as link text, a quoted continuation
-  line, an image or link reference definition between the keyword and the reference, a
-  comment that ends at `--!>`, `<?` and `<![CDATA[`, raw-text elements such as `<select>`, a
-  leading byte order mark, relative issue links, and a foreign issue listed after another
-  one (`Closes #1, owner/repo#2`), while keeping this repository's title, commit-message,
-  underscore-owner and 250-commit checks. Code spans, inline comments and fences or indented
-  code inside list items or block quotes are now checked too, so some bodies the old guard
-  accepted are blocked: the change trades missed closures for false positives. The 13
-  changed regression expectations are in `test_uncertain_markdown_is_checked_on_purpose`.
-  Contributed by @yeongseon.
-- **Repository-local issue closure in PRs** — the required `PR title` check now
-  rejects closing keywords that target a different GitHub repository in the PR body, the PR
-  title and the PR's commit messages (the title and commit messages make up the squash
-  commit); local `Closes #N` and cross-repository `Refs owner/repo#N` remain valid. Keywords
-  split by emphasis, inline HTML, comments, entities or escapes are caught, as are
-  `http://`, `www.`, autolink, `<a href>`, inline and reference-link issue URLs. A PR with 250 or more commits fails because GitHub
-  lists only 250. Contributed by @yeongseon.
+- **Issue references:** Release notes and release PRs use references instead of accidental auto-closures, and PR checks reject foreign issue closures while respecting Markdown structure. [#834](https://github.com/cubrid-lab/pycubrid/pull/834), [#850](https://github.com/cubrid-lab/pycubrid/pull/850), [#851](https://github.com/cubrid-lab/pycubrid/pull/851) by @yeongseon.
 
 ## [1.11.0] - 2026-10-11
 
