@@ -41,7 +41,9 @@ ALLOWED_SECTIONS = (
     "Tests",
 )
 # Latest release when the section policy was adopted. This release and every
-# older one keep their historical headings; their notes are never rewritten.
+# older one keep their historical headings. They are not rewritten by default;
+# a maintainer-approved retrospective cleanup (#1350, #1354, #1355, #1357, #1358)
+# may correct their content without adopting the section policy.
 SECTION_POLICY_CUTOFF = (1, 10, 0)
 
 

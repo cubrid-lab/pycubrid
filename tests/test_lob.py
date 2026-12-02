@@ -190,6 +190,34 @@ def test_read_propagates_server_error(mock_connection: MagicMock) -> None:
         lob.read(3)
 
 
+@pytest.mark.parametrize("overlong", [False, True])
+def test_read_keeps_errors_after_buffering_replies(
+    mock_connection: MagicMock, overlong: bool
+) -> None:
+    """A later broker failure or oversized reply must not return partial data."""
+    calls: list[tuple[int, int]] = []
+    error = OperationalError("later server error")
+
+    def reply(packet: LOBReadPacket) -> LOBReadPacket:
+        calls.append((packet.offset, packet.length))
+        if len(calls) == 3:
+            if not overlong:
+                raise error
+            packet.lob_data = b"too long"
+        else:
+            packet.lob_data = b"abc"
+        return packet
+
+    mock_connection._send_and_receive.side_effect = reply
+    lob = Lob(mock_connection, CUBRIDDataType.BLOB, b"lob-handle")
+    message = "exceeding requested" if overlong else "later server error"
+    with pytest.raises(OperationalError, match=message) as raised:
+        lob.read(9)
+    if not overlong:
+        assert raised.value is error
+    assert calls == [(0, 9), (3, 6), (6, 3)]
+
+
 def test_read_raises_when_server_returns_more_than_requested(
     mock_connection: MagicMock,
 ) -> None:

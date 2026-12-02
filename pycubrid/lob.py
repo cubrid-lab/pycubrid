@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import logging
 import struct
+from io import BytesIO
 from types import TracebackType
 from typing import Any, Literal, Protocol, Self
 
@@ -146,7 +147,8 @@ class Lob:
         _require_non_negative_int(length, "length")
         self._connection._ensure_connected()
 
-        chunks: list[bytes] = []
+        result = b""
+        buffer: BytesIO | None = None
         remaining = length
         cursor = offset
         while remaining > 0:
@@ -159,11 +161,22 @@ class Lob:
                 )
             if got == 0:
                 break  # end of LOB
-            chunks.append(packet.lob_data)
+            if buffer is not None:
+                buffer.write(packet.lob_data)
+            elif result:
+                # Release earlier chunks as the buffer grows. Keep one-response
+                # reads on the original bytes fast path without a buffer copy.
+                buffer = BytesIO()
+                buffer.write(result)
+                buffer.write(packet.lob_data)
+                result = b""
+            else:
+                result = packet.lob_data
             remaining -= got
             cursor += got
 
-        result = b"".join(chunks)
+        if buffer is not None:
+            result = buffer.getvalue()
         _LOGGER.debug("LOB read: offset=%d requested=%d got=%d", offset, length, len(result))
         return result
 
