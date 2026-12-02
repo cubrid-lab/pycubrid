@@ -53,6 +53,13 @@ contains the body and, when the target is not the Latest release,
 Latest one. A final GET verifies the new body, all unchanged identity and asset
 fields, and that the Latest release is the same one as before the write.
 
+If the run stops after the backup was written (for example on drift), the
+backup file remains and a rerun into the same `--backup-dir` fails with
+`FileExistsError`; keep it as evidence and use a new directory. Because the
+Latest read and the PATCH are separate calls, a Release published in between
+could still be promoted; the final Latest check detects this but cannot undo
+it, so the exclusive editing window must also cover new releases.
+
 Stop and investigate upon any failure. Do not retry blindly after partial
 write or a failed post-write check. This script does not independently prove
 content truth or identity attribution.

@@ -47,6 +47,7 @@ def release(body: str = "old") -> dict:
     }
 
 
+REAL_SOURCE_IS_MERGED = MODULE.source_is_merged
 LATEST = f"repos/{MODULE.REPO}/releases/latest"
 OTHER_LATEST_ID = 999
 
@@ -266,3 +267,139 @@ def test_failed_command_stderr_is_printed(monkeypatch, capsys) -> None:
     monkeypatch.setattr(MODULE.sys, "argv", ["reconcile", "--tag", "v0.1.0"])
     assert MODULE.main() == 1
     assert "HTTP 403: denied" in capsys.readouterr().err
+
+
+def fake_apply(monkeypatch, public=None, remote=None, patch_error=None):
+    """Mock an apply run; ``public`` is the reviewed Release, ``remote`` the re-read one."""
+    monkeypatch.setattr(MODULE, "canonical_body", lambda tag: "new")
+    monkeypatch.setattr(MODULE, "source_head", lambda: "a" * 40)
+    monkeypatch.setattr(MODULE, "source_is_clean", lambda: True)
+    calls = []
+
+    def api(path, body=None):
+        if path == LATEST:
+            return {"id": OTHER_LATEST_ID}
+        calls.append((path, body))
+        if body is not None:
+            if patch_error:
+                raise patch_error
+            return release("new")
+        return (public or release("old")) if len(calls) == 1 else (remote or release("old"))
+
+    monkeypatch.setattr(MODULE, "api", api)
+    return calls
+
+
+def test_wrong_head_aborts_before_network(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(MODULE, "source_head", lambda: "b" * 40)
+    monkeypatch.setattr(MODULE, "source_is_clean", lambda: True)
+    monkeypatch.setattr(MODULE, "api", lambda *a, **k: pytest.fail("no API access"))
+    with pytest.raises(ValueError, match="clean checkout at the approved SHA"):
+        MODULE.run(args(tmp_path))
+
+
+def test_dirty_checkout_aborts_before_network(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(MODULE, "source_head", lambda: "a" * 40)
+    monkeypatch.setattr(MODULE, "source_is_clean", lambda: False)
+    monkeypatch.setattr(MODULE, "api", lambda *a, **k: pytest.fail("no API access"))
+    with pytest.raises(ValueError, match="clean checkout at the approved SHA"):
+        MODULE.run(args(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "change", [{"name": "Release v0.1.0"}, {"prerelease": True}, {"draft": True}]
+)
+def test_unexpected_release_state_aborts_before_backup(tmp_path, monkeypatch, change) -> None:
+    calls = fake_apply(monkeypatch, public={**release("old"), **change})
+    with pytest.raises(ValueError, match="published stable Release"):
+        MODULE.run(args(tmp_path))
+    assert not list(tmp_path.iterdir()) and len(calls) == 1
+
+
+def test_wrong_release_id_aborts_before_backup(tmp_path, monkeypatch) -> None:
+    fake_apply(monkeypatch)
+    with pytest.raises(ValueError, match="Release ID differs"):
+        MODULE.run(args(tmp_path, expected_release_id=1))
+    assert not list(tmp_path.iterdir())
+
+
+def test_remote_body_differing_from_reviewed_digest_aborts(tmp_path, monkeypatch) -> None:
+    fake_apply(monkeypatch)
+    with pytest.raises(ValueError, match="Published body differs"):
+        MODULE.run(args(tmp_path, expected_remote_sha256=MODULE.digest("something else")))
+    assert not list(tmp_path.iterdir())
+
+
+def test_updated_at_drift_aborts_before_patch(tmp_path, monkeypatch) -> None:
+    remote = {**release("old"), "updated_at": "2026-12-01T00:00:00Z"}
+    calls = fake_apply(monkeypatch, remote=remote)
+    with pytest.raises(ValueError, match="drifted"):
+        MODULE.run(args(tmp_path))
+    assert all(payload is None for _, payload in calls)
+
+
+def test_failed_patch_warns_that_it_may_have_been_applied(tmp_path, monkeypatch) -> None:
+    error = MODULE.subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 502")
+    fake_apply(monkeypatch, patch_error=error)
+    with pytest.raises(ValueError, match="may already have applied it.*HTTP 502"):
+        MODULE.run(args(tmp_path))
+
+
+def test_backup_is_synced_to_disk(tmp_path, monkeypatch) -> None:
+    synced = []
+    monkeypatch.setattr(MODULE.os, "fsync", lambda fd: synced.append(fd))
+    MODULE.save_backup(release(), "v0.1.0", tmp_path)
+    assert len(synced) == 1
+
+
+def test_api_uses_patch_with_json_on_stdin_only_for_writes(monkeypatch) -> None:
+    seen = []
+
+    def fake_run(command, **kwargs):
+        seen.append((command, kwargs.get("input")))
+        return MODULE.subprocess.CompletedProcess(command, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(MODULE.subprocess, "run", fake_run)
+    MODULE.api("repos/x/releases/1")
+    MODULE.api("repos/x/releases/1", {"body": "b"})
+    assert seen[0] == (["gh", "api", "repos/x/releases/1"], None)
+    assert seen[1][0] == ["gh", "api", "--method", "PATCH", "--input", "-", "repos/x/releases/1"]
+    assert json.loads(seen[1][1]) == {"body": "b"}
+
+
+def make_checkout(tmp_path):
+    """A real clone whose origin/main holds one commit and whose HEAD is one commit ahead."""
+    git = lambda *a, cwd: MODULE.subprocess.run(  # noqa: E731
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git("init", "-q", "-b", "main", cwd=origin)
+    (origin / "f").write_text("1")
+    git("add", "f", cwd=origin)
+    git("commit", "-qm", "one", cwd=origin)
+    clone = tmp_path / "clone"
+    git("clone", "-q", str(origin), str(clone), cwd=tmp_path)
+    merged = git("rev-parse", "HEAD", cwd=clone)
+    (clone / "f").write_text("2")
+    git("commit", "-qam", "unmerged", cwd=clone)
+    return clone, merged, git("rev-parse", "HEAD", cwd=clone)
+
+
+def test_source_checks_use_the_repository_root_not_the_cwd(tmp_path, monkeypatch) -> None:
+    clone, merged, unmerged = make_checkout(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setattr(MODULE, "ROOT", clone)
+    monkeypatch.chdir(elsewhere)
+    assert MODULE.source_head() == unmerged
+    assert MODULE.source_is_clean()
+    monkeypatch.setattr(MODULE, "source_is_merged", REAL_SOURCE_IS_MERGED)
+    assert MODULE.source_is_merged(merged)
+    assert not MODULE.source_is_merged(unmerged)
+    (clone / "f").write_text("dirty")
+    assert not MODULE.source_is_clean()

@@ -79,6 +79,7 @@ def api(path: str, body: dict | None = None) -> dict:
         text=True,
         capture_output=True,
         check=True,
+        timeout=120,
     )
     return json.loads(completed.stdout)
 
@@ -169,7 +170,8 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError("Release ID differs from approved target")
     old_body = public["body"]
     print(
-        f"{args.tag}: release ID={public['id']}, current body SHA-256={digest(old_body)}, canonical SHA-256={digest(proposed)}"
+        f"{args.tag}: release ID={public['id']}, "
+        f"current body SHA-256={digest(old_body)}, canonical SHA-256={digest(proposed)}"
     )
     if args.apply and digest(old_body) != args.expected_remote_sha256:
         raise ValueError("Published body differs from the reviewed digest")
@@ -212,7 +214,13 @@ def run(args: argparse.Namespace) -> None:
     if public["id"] != latest_before:
         # GitHub documents make_latest as defaulting to true on update.
         payload["make_latest"] = "false"
-    updated = api(f"repos/{REPO}/releases/{public['id']}", payload)
+    try:
+        updated = api(f"repos/{REPO}/releases/{public['id']}", payload)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(
+            "PATCH failed, but GitHub may already have applied it; inspect the public "
+            f"Release and the backup before any retry: {getattr(exc, 'stderr', None) or exc}"
+        ) from exc
     fetched = api(f"repos/{REPO}/releases/{public['id']}")
     for result in (updated, fetched):
         if result["body"] != proposed or identity(result) != identity(public):
