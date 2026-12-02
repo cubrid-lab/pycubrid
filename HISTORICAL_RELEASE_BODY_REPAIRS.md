@@ -42,13 +42,16 @@ python scripts/reconcile_historical_release_bodies.py \
   --backup-dir <secure-durable-backup-directory>
 ```
 
-The tool refuses an unexpected source HEAD, dirty checkout, absent Release,
+The tool refuses an unexpected source HEAD, a source commit that is not
+contained in the fetched `origin/main`, a dirty checkout, absent Release,
 wrong tag or release ID, draft/prerelease, missing approval/digests/backup,
 unexpected canonical content or a drifting public body/metadata/assets.
 Before any PATCH it writes and fsyncs the original JSON backup without
 overwriting an existing file and GETs the public Release again. The PATCH
-contains **only the body field**. A final GET verifies the new body and all
-unchanged identity and asset fields.
+contains the body and, when the target is not the Latest release,
+`make_latest: "false"`, because GitHub otherwise makes an edited Release the
+Latest one. A final GET verifies the new body, all unchanged identity and asset
+fields, and that the Latest release is the same one as before the write.
 
 Stop and investigate upon any failure. Do not retry blindly after partial
 write or a failed post-write check. This script does not independently prove

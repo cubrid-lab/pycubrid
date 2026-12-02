@@ -16,6 +16,8 @@ SPEC = importlib.util.spec_from_file_location(
     ROOT / "scripts" / "reconcile_historical_release_bodies.py",
 )
 assert SPEC and SPEC.loader
+pytestmark = pytest.mark.repo_tooling
+
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
@@ -43,6 +45,15 @@ def release(body: str = "old") -> dict:
             }
         ],
     }
+
+
+LATEST = f"repos/{MODULE.REPO}/releases/latest"
+OTHER_LATEST_ID = 999
+
+
+@pytest.fixture(autouse=True)
+def approved_sha_is_merged(monkeypatch) -> None:
+    monkeypatch.setattr(MODULE, "source_is_merged", lambda sha: True)
 
 
 def args(tmp_path, **changes):
@@ -126,6 +137,8 @@ def test_remote_drift_aborts_before_patch(tmp_path, monkeypatch) -> None:
     requests = []
 
     def api(path, body=None):
+        if path == LATEST:
+            return {"id": OTHER_LATEST_ID}
         requests.append((path, body))
         return release("old") if len(requests) == 1 else release("other")
 
@@ -144,6 +157,8 @@ def test_patch_changes_body_only_and_reads_back(tmp_path, monkeypatch) -> None:
     requests = []
 
     def api(path, body=None):
+        if path == LATEST:
+            return {"id": OTHER_LATEST_ID}
         requests.append((path, body))
         if body is not None:
             return release("new")
@@ -151,7 +166,9 @@ def test_patch_changes_body_only_and_reads_back(tmp_path, monkeypatch) -> None:
 
     monkeypatch.setattr(MODULE, "api", api)
     MODULE.run(args(tmp_path))
-    assert [payload for _, payload in requests if payload is not None] == [{"body": "new"}]
+    assert [payload for _, payload in requests if payload is not None] == [
+        {"body": "new", "make_latest": "false"}
+    ]
     assert len(requests) == 4
     assert json.loads(next(tmp_path.glob("*-original.json")).read_text()) == release("old")
 
@@ -164,6 +181,8 @@ def test_metadata_change_after_patch_is_reported(tmp_path, monkeypatch) -> None:
 
     def api(path, body=None):
         nonlocal count
+        if path == LATEST:
+            return {"id": OTHER_LATEST_ID}
         count += 1
         response = release("new" if count >= 3 else "old")
         if count == 4:
@@ -174,3 +193,76 @@ def test_metadata_change_after_patch_is_reported(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(MODULE, "api", api)
     with pytest.raises(ValueError, match="Post-write verification"):
         MODULE.run(args(tmp_path))
+
+
+def test_local_extractor_omits_only_the_oldest_compare_link(tmp_path, monkeypatch) -> None:
+    (tmp_path / "CHANGELOG.md").write_text(
+        "## [0.2.0] - 2026-03-12\n\nSecond body.\n\n"
+        "## [0.1.0] - 2026-03-12\n\nFirst body.\n\n"
+        "## [0.0.1] - 2022-01-01\n\nChangelog only.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(MODULE, "ROOT", tmp_path)
+    assert MODULE.canonical_body("v0.0.1") == "Changelog only.\n"
+    second = MODULE.canonical_body("v0.2.0")
+    assert second.endswith("/pycubrid/compare/v0.1.0...v0.2.0\n")
+    assert MODULE.canonical_body("v0.1.0").endswith("/pycubrid/compare/v0.0.1...v0.1.0\n")
+
+
+def test_drift_to_proposed_body_aborts_apply(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(MODULE, "canonical_body", lambda tag: "new")
+    monkeypatch.setattr(MODULE, "source_head", lambda: "a" * 40)
+    monkeypatch.setattr(MODULE, "source_is_clean", lambda: True)
+    monkeypatch.setattr(MODULE, "api", lambda path: release("new"))
+    with pytest.raises(ValueError, match="Published body differs"):
+        MODULE.run(args(tmp_path))
+
+
+def fake_github(monkeypatch, latest_ids):
+    """Mock one successful apply; latest_ids are returned by successive Latest reads."""
+    monkeypatch.setattr(MODULE, "canonical_body", lambda tag: "new")
+    monkeypatch.setattr(MODULE, "source_head", lambda: "a" * 40)
+    monkeypatch.setattr(MODULE, "source_is_clean", lambda: True)
+    state = {"body": "old"}
+    patches = []
+
+    def api(path, body=None):
+        if path == LATEST:
+            return {"id": latest_ids.pop(0)}
+        if body is not None:
+            patches.append(body)
+            state["body"] = body["body"]
+        return release(state["body"])
+
+    monkeypatch.setattr(MODULE, "api", api)
+    return patches
+
+
+def test_patching_the_latest_release_does_not_demote_it(tmp_path, monkeypatch) -> None:
+    patches = fake_github(monkeypatch, [release()["id"], release()["id"]])
+    MODULE.run(args(tmp_path))
+    assert patches == [{"body": "new"}]
+
+
+def test_changed_latest_designation_is_reported(tmp_path, monkeypatch) -> None:
+    fake_github(monkeypatch, [OTHER_LATEST_ID, release()["id"]])
+    with pytest.raises(ValueError, match="Latest release designation changed"):
+        MODULE.run(args(tmp_path))
+
+
+def test_unmerged_source_sha_aborts_before_network(tmp_path, monkeypatch) -> None:
+    patches = fake_github(monkeypatch, [])
+    monkeypatch.setattr(MODULE, "source_is_merged", lambda sha: False)
+    with pytest.raises(ValueError, match="not contained in origin/main"):
+        MODULE.run(args(tmp_path))
+    assert not patches
+
+
+def test_failed_command_stderr_is_printed(monkeypatch, capsys) -> None:
+    def fail(parsed):
+        raise MODULE.subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 403: denied")
+
+    monkeypatch.setattr(MODULE, "run", fail)
+    monkeypatch.setattr(MODULE.sys, "argv", ["reconcile", "--tag", "v0.1.0"])
+    assert MODULE.main() == 1
+    assert "HTTP 403: denied" in capsys.readouterr().err
