@@ -596,6 +596,12 @@ sequence), which is why preparation stops until it is removed. A new
 abandonment needs a new override at its own merge SHA, set by the same
 procedure as the abandoned-release row above.
 
+### Correcting a published Release body
+
+A published Release body is corrected only through the review-gated, body-only
+procedure in [`HISTORICAL_RELEASE_BODY_REPAIRS.md`](HISTORICAL_RELEASE_BODY_REPAIRS.md);
+never edit it by hand.
+
 ### Recovery dispatch (the only manual entry point)
 
 `publish.yml` has one `workflow_dispatch` with an `action` input. It never
