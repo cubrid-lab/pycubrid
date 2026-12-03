@@ -16,7 +16,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import pycubrid
 from pycubrid.constants import CUBRIDDataType
 
 # Load the example module without executing ``main()`` (main() is guarded by
@@ -45,8 +44,8 @@ def _mock_stack():
     mock_conn.cursor.return_value = mock_cursor
     mock_conn.commit = MagicMock()
     mock_conn.close = MagicMock()
-    mock_conn.create_lob.side_effect = (
-        lambda lob_type: mock_lob if lob_type == CUBRIDDataType.CLOB else MagicMock()
+    mock_conn.create_lob.side_effect = lambda lob_type: (
+        mock_lob if lob_type == CUBRIDDataType.CLOB else MagicMock()
     )
     return mock_conn, mock_cursor, mock_lob
 
@@ -63,7 +62,9 @@ def test_example_lob_normal_path_commits_and_closes():
     # Structured SQL is sent in the documented order. Compare on the
     # statement text (whitespace-insensitive) so future reflows do not
     # break the regression, while the markers stay precise.
-    toks = lambda s: " ".join((s or "").split())
+    def toks(s: str | None) -> str:
+        return " ".join((s or "").split())
+
     executed = [call.args[0] for call in mock_cursor.execute.call_args_list]
 
     assert toks(executed[0]).startswith("CREATE TABLE IF NOT EXISTS example_documents")
@@ -111,8 +112,8 @@ def test_example_lob_failure_path_closes_resources():
     mock_conn.cursor.return_value = mock_cursor
     mock_conn.commit = MagicMock()
     mock_conn.close = MagicMock()
-    mock_conn.create_lob.side_effect = (
-        lambda lob_type: mock_lob if lob_type == CUBRIDDataType.CLOB else MagicMock()
+    mock_conn.create_lob.side_effect = lambda lob_type: (
+        mock_lob if lob_type == CUBRIDDataType.CLOB else MagicMock()
     )
 
     with patch("pycubrid.connect", return_value=mock_conn):
