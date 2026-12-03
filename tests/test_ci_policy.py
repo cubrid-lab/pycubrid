@@ -149,21 +149,6 @@ def test_sensitive_execution_paths_select_live_validation() -> None:
     assert "tests/fixtures/tls/**" in filters["tls"]
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "tests/test_official_fixture_setup.py",
-        "tests/test_upstream_scenario_ledger.py",
-        "tests/fixtures/upstream_scenarios.csv",
-    ],
-)
-def test_changed_tooling_regressions_select_the_tooling_lane(path: str) -> None:
-    filters = yaml.safe_load(
-        workflow("ci.yml")["jobs"]["detect-changes"]["steps"][-1]["with"]["filters"]
-    )
-    assert path in filters["tooling"]
-
-
 def test_pr_smoke_paths_exist() -> None:
     import shlex
 
@@ -261,14 +246,14 @@ def test_manual_validation_is_forced_and_preflight_precedes_execution(filename: 
             if step.get("uses", "").startswith("actions/checkout@"):
                 assert step["with"]["ref"] == "${{ inputs.sha || github.sha }}"
     if filename == "ci.yml":
-        for key in ("code", "tooling", "live", "tls", "charset", "official"):
+        for key in ("code", "tooling", "live", "tls", "charset"):
             assert (
                 "github.event_name == 'workflow_dispatch' ||"
                 in jobs["detect-changes"]["outputs"][key]
             )
 
 
-LIVE_JOBS = ("integration-tests", "integration-charset", "integration-tls", "official-differential")
+LIVE_JOBS = ("integration-tests", "integration-charset", "integration-tls")
 
 
 @pytest.mark.parametrize("name", LIVE_JOBS)
@@ -585,7 +570,6 @@ def test_release_gate_needs_every_release_lane() -> None:
         "integration-tls",
         "integration-charset",
         "version-differential",
-        "official-differential",
         "offline-endpoints",
         *RELEASE_COPIES,
     }
@@ -594,7 +578,7 @@ def test_release_gate_needs_every_release_lane() -> None:
 
 
 DETECT = workflow("ci.yml")["jobs"]["detect-changes"]
-CODE_FAMILY = ("code", "live", "extended", "tls", "charset", "official")
+CODE_FAMILY = ("code", "live", "extended", "tls", "charset")
 
 
 def detect_output(key: str, event: str, filt: dict[str, str], reuse: dict[str, str]) -> bool:
@@ -609,7 +593,6 @@ def detect_output(key: str, event: str, filt: dict[str, str], reuse: dict[str, s
             "risk",
             "tls",
             "charset",
-            "official",
             "docs",
         ):
             names[f"{prefix}_{name}"] = values.get(name, "")
@@ -619,8 +602,7 @@ def detect_output(key: str, event: str, filt: dict[str, str], reuse: dict[str, s
 
 
 ALL_CHANGED = {
-    name: "true"
-    for name in ("runtime_code", "code", "tooling", "risk", "tls", "charset", "official")
+    name: "true" for name in ("runtime_code", "code", "tooling", "risk", "tls", "charset")
 }
 
 
@@ -1044,7 +1026,7 @@ def test_release_tooling_only_changes_keep_full_validation_outside_pull_requests
     assert filt["code"] == "true" and filt["runtime_code"] == "false"
     assert detect_output("code", event, filt, {}) is True
     # Non-PR events select every code lane regardless of the PR-only path groups.
-    for key in ("live", "extended", "tls", "charset", "official"):
+    for key in ("live", "extended", "tls", "charset"):
         assert detect_output(key, event, filt, {}) is True, key
     # The weekly same-SHA reuse guard still applies to proven code lanes.
     if event == "schedule":
