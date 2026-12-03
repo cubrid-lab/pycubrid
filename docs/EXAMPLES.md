@@ -838,7 +838,7 @@ engine = create_engine(
 
 ## Runnable Example Scripts
 
-The `examples/` folder ships five scripts you can run as-is against a CUBRID server. From the repository root:
+The `examples/` folder ships five scripts you can run as-is against a CUBRID server. Run them against a **disposable or scratch database** (such as a local test instance), not a shared or production database: scripts `02_crud.py`, `04_lob.py`, and `05_batch.py` use `CREATE TABLE IF NOT EXISTS` with fixed table names and will reuse or modify rows in any pre-existing table with the same name. From the repository root:
 
 ```bash
 python examples/01_connect.py
@@ -854,10 +854,11 @@ Every script reads the same environment variables: `CUBRID_HOST` (default `local
 | `04_lob.py` | Stores and reads back CLOB and BLOB values | `example_documents` |
 | `05_batch.py` | Inserts many rows with `executemany` | `example_batch_users` |
 
-Scripts 02, 04 and 05 create their tables with `IF NOT EXISTS` and never drop them. Remove them when you are done:
+Scripts 02, 04, and 05 create their tables with `CREATE TABLE IF NOT EXISTS` and do not drop them afterward. When you are done, drop **only the tables created by these examples** (verify they did not already exist with your own data before running `DROP TABLE`):
 
 ```sql
-DROP TABLE example_users;
-DROP TABLE example_documents;
-DROP TABLE example_batch_users;
+-- Only drop tables created by running the examples above:
+DROP TABLE IF EXISTS example_users;
+DROP TABLE IF EXISTS example_documents;
+DROP TABLE IF EXISTS example_batch_users;
 ```

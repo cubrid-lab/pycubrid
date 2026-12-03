@@ -834,7 +834,7 @@ engine = create_engine(
 
 ## 실행 가능한 예제 스크립트
 
-`examples/` 폴더에는 CUBRID 서버에 대해 바로 실행할 수 있는 스크립트 다섯 개가 들어 있습니다. 저장소 루트에서 실행합니다:
+`examples/` 폴더에는 CUBRID 서버에 대해 바로 실행할 수 있는 스크립트 다섯 개가 들어 있습니다. 공용 데이터베이스나 운영 데이터베이스가 아닌 **일회용 테스트 데이터베이스**에서 실행하세요. `02_crud.py`, `04_lob.py`, `05_batch.py`는 고정된 테이블 이름으로 `CREATE TABLE IF NOT EXISTS`를 실행하므로, 같은 이름의 기존 테이블이 이미 있으면 그 테이블을 재사용하고 행을 수정하거나 삭제할 수 있습니다. 저장소 루트에서 실행합니다:
 
 ```bash
 python examples/01_connect.py
@@ -850,10 +850,11 @@ python examples/01_connect.py
 | `04_lob.py` | CLOB과 BLOB 값을 저장하고 다시 읽습니다 | `example_documents` |
 | `05_batch.py` | `executemany`로 여러 행을 삽입합니다 | `example_batch_users` |
 
-02번, 04번, 05번 스크립트는 `IF NOT EXISTS`로 테이블을 만들고 지우지 않습니다. 끝나면 삭제하세요:
+02번, 04번, 05번 스크립트는 `CREATE TABLE IF NOT EXISTS`로 테이블을 만들고 실행 후 자동으로 삭제하지 않습니다. 끝나면 **이 예제로 새로 만든 테이블만** 삭제하세요(`DROP TABLE`을 실행하기 전에 기존 사용자 데이터가 들어 있던 테이블이 아닌지 확인하세요):
 
 ```sql
-DROP TABLE example_users;
-DROP TABLE example_documents;
-DROP TABLE example_batch_users;
+-- 위 예제 실행으로 새로 생성된 테이블만 삭제하세요:
+DROP TABLE IF EXISTS example_users;
+DROP TABLE IF EXISTS example_documents;
+DROP TABLE IF EXISTS example_batch_users;
 ```
