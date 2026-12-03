@@ -56,6 +56,22 @@ python -m pip install --upgrade pip
 pip install -e . --group dev
 ```
 
+**Windows PowerShell (unverified):** After cloning the repository and running
+`cd pycubrid` as above, check that `py --version` reports Python 3.11 or later.
+
+```powershell
+py -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e . --group dev
+python -m pytest tests/ -m "not integration and not repo_tooling" -v
+```
+
+If activation is blocked, use `.\venv\Scripts\python.exe` instead of `python`
+in the last three commands. The [offline driver tests](docs/DEVELOPMENT.md#fast-driver-tests-vs-repository-tooling-checks)
+do not need a CUBRID server or Docker. The PowerShell steps and Docker
+integration have not been verified on Windows.
+
 The `dev` group includes the `test`, `lint`, `security` and `release` groups.
 Install a single group when only that tool set is needed, for example
 `pip install --group docs` for the documentation site or

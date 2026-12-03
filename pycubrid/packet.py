@@ -462,6 +462,8 @@ class PacketReader:
         if self._buffer[end - 1] == 0:
             end -= 1
         try:
+            if self._encoding == "utf-8":
+                return str(self._buffer[start:end], "utf-8")
             return _decode_text(bytes(self._buffer[start:end]), self._encoding)
         except UnicodeDecodeError as exc:
             raise DataError(
