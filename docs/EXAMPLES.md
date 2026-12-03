@@ -838,7 +838,7 @@ engine = create_engine(
 
 ## Runnable Example Scripts
 
-The `examples/` folder ships five scripts you can run as-is against a CUBRID server. Run them against a **disposable or scratch database** (such as a local test instance), not a shared or production database: scripts `02_crud.py`, `04_lob.py`, and `05_batch.py` use `CREATE TABLE IF NOT EXISTS` with fixed table names and will reuse or modify rows in any pre-existing table with the same name. From the repository root:
+The `examples/` folder ships five scripts you can run as-is against a CUBRID server. Run them against a **disposable or scratch database** (such as a local test instance), not a shared or production database: scripts `02_crud.py`, `04_lob.py`, and `05_batch.py` use `CREATE TABLE IF NOT EXISTS` with fixed table names and will reuse or modify rows in any pre-existing table with the same name. Before the first command, check that `CUBRID_DATABASE` and the other connection variables below point at that disposable database. From the repository root:
 
 ```bash
 python examples/01_connect.py
