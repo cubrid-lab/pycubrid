@@ -354,15 +354,18 @@ def test_backup_is_synced_to_disk(tmp_path, monkeypatch) -> None:
 
 def test_api_uses_patch_with_json_on_stdin_only_for_writes(monkeypatch) -> None:
     seen = []
+    timeouts = []
 
     def fake_run(command, **kwargs):
         seen.append((command, kwargs.get("input")))
+        timeouts.append(kwargs.get("timeout"))
         return MODULE.subprocess.CompletedProcess(command, 0, stdout="{}", stderr="")
 
     monkeypatch.setattr(MODULE.subprocess, "run", fake_run)
     MODULE.api("repos/x/releases/1")
     MODULE.api("repos/x/releases/1", {"body": "b"})
     assert seen[0] == (["gh", "api", "repos/x/releases/1"], None)
+    assert all(kwargs == 120 for kwargs in timeouts)
     assert seen[1][0] == ["gh", "api", "--method", "PATCH", "--input", "-", "repos/x/releases/1"]
     assert json.loads(seen[1][1]) == {"body": "b"}
 
@@ -403,3 +406,13 @@ def test_source_checks_use_the_repository_root_not_the_cwd(tmp_path, monkeypatch
     assert not MODULE.source_is_merged(unmerged)
     (clone / "f").write_text("dirty")
     assert not MODULE.source_is_clean()
+
+
+def test_timed_out_command_is_reported_without_a_traceback(monkeypatch, capsys) -> None:
+    def time_out(parsed):
+        raise MODULE.subprocess.TimeoutExpired(["gh"], 120)
+
+    monkeypatch.setattr(MODULE, "run", time_out)
+    monkeypatch.setattr(MODULE.sys, "argv", ["reconcile", "--tag", "v0.1.0"])
+    assert MODULE.main() == 1
+    assert "ERROR:" in capsys.readouterr().err

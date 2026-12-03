@@ -251,7 +251,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         run(args)
-    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+    except (ValueError, OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         if stderr := getattr(exc, "stderr", None):
             print(stderr, file=sys.stderr)
