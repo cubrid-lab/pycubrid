@@ -11,6 +11,7 @@ is ``demodb``.
 
 ``--operation select`` first inserts ``SELECT_SEED_ROWS`` rows into the scratch
 table, so the profiled SELECT returns that many rows instead of an empty result.
+``--operation update`` seeds one row so each UPDATE has a row to change.
 ``--operation all`` needs no seeding: its INSERT stage fills the table first.
 
 Usage
@@ -66,7 +67,7 @@ _WARNING = (
     "Writes to the target database: every run, --operation select included, "
     "creates and drops its own table _profile_tmp_<12 hex digits>. "
     f"--operation select first inserts {SELECT_SEED_ROWS} rows into it; "
-    "--operation all fills it through the insert stage. "
+    "--operation update inserts one row first; --operation all fills it through the insert stage. "
     "Run it only against a disposable database."
 )
 
@@ -104,7 +105,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default="all",
         help=(
             "Which operation(s) to profile (default: all). "
-            f"select seeds {SELECT_SEED_ROWS} rows into the scratch table first."
+            f"select seeds {SELECT_SEED_ROWS} rows and update seeds one row first."
         ),
     )
     parser.add_argument(
@@ -178,6 +179,9 @@ def run_execute_cycle(
         if operation == "select":
             # In "all" mode the INSERT stage has already filled the table.
             _seed_for_select(cursor, sql)
+            conn.commit()
+        elif operation == "update":
+            cursor.execute(sql["insert"], ("seed",))
             conn.commit()
         for op in ops_to_run:
             print(f"  Profiling: {op} ({iterations} iterations)")
