@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-05
+
 ### Upgrade notes
 
 - **`pycubrid.compat` is removed, in an intentional breaking MINOR release (#1130).**
@@ -35,6 +37,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   )
   ```
 
+* **compat:** pycubrid.compat is removed; see the migration guide.
+
+### Added
+
+* **compat:** remove the pycubrid.compat namespaces ([#1137](https://github.com/cubrid-lab/pycubrid/issues/1137)) ([c93aa98](https://github.com/cubrid-lab/pycubrid/commit/c93aa98ad5fa50c2f5bd203bb7d27e04b0aa8d1b)), refs [#1130](https://github.com/cubrid-lab/pycubrid/issues/1130) [#1120](https://github.com/cubrid-lab/pycubrid/issues/1120)
+
 ### Changed
 
 - **Unused protocol internals removed** — Dead writer helpers, header functions and constants in `pycubrid.packet` and `pycubrid.constants`, plus unread connection state, are gone; these are internal, non-public names and runtime behavior is unchanged ([#1326](https://github.com/cubrid-lab/pycubrid/issues/1326), [PR #1334](https://github.com/cubrid-lab/pycubrid/pull/1334)) by @yeongseon.
@@ -54,11 +62,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Demo recorder rejects a non-numeric `DEMO_PORT` clearly** — `demos/record_demo.py` now reports a missing, non-numeric, blank or out-of-range `DEMO_PORT` with its own `DEMO_HOST and a valid DEMO_PORT are required` message instead of a raw `int()` error, before any connection is opened; maintainer demo tooling only, the driver is unchanged ([#1311](https://github.com/cubrid-lab/pycubrid/issues/1311), [PR #1317](https://github.com/cubrid-lab/pycubrid/pull/1317)) by @yeongseon.
 - **Select-only execute profile reads seeded rows** — `scripts/profile_execute.py --operation select` now inserts 20 rows into its scratch table before the profiled SELECT instead of measuring an empty result; `--operation all` is unchanged. Contributor profiling tool only, the driver is unchanged ([#1310](https://github.com/cubrid-lab/pycubrid/issues/1310), [PR #1318](https://github.com/cubrid-lab/pycubrid/pull/1318)) by @yeongseon.
 
+* **ci:** report nonzero test exits as failures ([#1367](https://github.com/cubrid-lab/pycubrid/issues/1367)) ([9327b2e](https://github.com/cubrid-lab/pycubrid/commit/9327b2e49a1c7975c7da67089f1a4492600f7b13))
+* **examples:** make transaction rollback deterministic ([#1291](https://github.com/cubrid-lab/pycubrid/issues/1291)) ([6235e71](https://github.com/cubrid-lab/pycubrid/commit/6235e7146adcc73f15523ec74936131c58fb6795))
+* **profile:** seed fetch rows in bounded chunks ([#1299](https://github.com/cubrid-lab/pycubrid/issues/1299)) ([d19a821](https://github.com/cubrid-lab/pycubrid/commit/d19a8218a3447b2a80c6486ed460f345cdbd4391))
+* **profile:** seed fetch rows in bounded chunks ([#1376](https://github.com/cubrid-lab/pycubrid/issues/1376)) ([d19a821](https://github.com/cubrid-lab/pycubrid/commit/d19a8218a3447b2a80c6486ed460f345cdbd4391))
+* reject non-finite medians in benchmark comparison inputs ([#1300](https://github.com/cubrid-lab/pycubrid/issues/1300)) ([6586b0c](https://github.com/cubrid-lab/pycubrid/commit/6586b0c6ac54a439f36fdc8b5d0c998cc40714bd))
+* reject nonpositive connection profiler iterations ([#1301](https://github.com/cubrid-lab/pycubrid/issues/1301)) ([bff85e7](https://github.com/cubrid-lab/pycubrid/commit/bff85e71d3ad3195ec6ec1fa12a0d2cff31d7c98))
+* reject nonpositive execute-profiler iterations ([#1340](https://github.com/cubrid-lab/pycubrid/issues/1340)) ([1706fbd](https://github.com/cubrid-lab/pycubrid/commit/1706fbdd59a76ae24e6b0cecbde7ccb2eaaa65d7))
+* require positive fetch-profiler counts ([#1339](https://github.com/cubrid-lab/pycubrid/issues/1339)) ([c8aa244](https://github.com/cubrid-lab/pycubrid/commit/c8aa244ba684f98dd965843dbd70f5b9cd83ca47))
+* **scripts:** fail strict benchmark comparison when no benchmark names overlap ([#1341](https://github.com/cubrid-lab/pycubrid/issues/1341)) ([1e377e7](https://github.com/cubrid-lab/pycubrid/commit/1e377e7141e249b80f9f7356e43c3356590ea881))
+* **scripts:** seed a row for update-only profiling ([#1375](https://github.com/cubrid-lab/pycubrid/issues/1375)) ([d862031](https://github.com/cubrid-lab/pycubrid/commit/d86203113216d73a08609fe64fb51832debd9294))
+* **scripts:** validate readiness retry arguments and skip the final sleep ([#1343](https://github.com/cubrid-lab/pycubrid/issues/1343)) ([be5bebc](https://github.com/cubrid-lab/pycubrid/commit/be5bebc0785d6d1a8d974e74839cc4894cc093ed))
+
 ### Performance
 
 - **Large LOB reads retain fewer temporary bytes** — Multi-reply `Lob.read()` calls accumulate data in a growing buffer instead of retaining every reply until a final join. Single-reply reads still return the original bytes; request offsets, short reads and errors are unchanged ([#1306](https://github.com/cubrid-lab/pycubrid/issues/1306)).
 
 - **`fetchall()` avoids a temporary copy of wholly unread pages (#1305)** — sync and async cursors extend the result directly from those pages, retaining the slice for a partially consumed first page. Row order, fresh result lists, buffer release and recovery of rows before a later `DataError` are unchanged. An opt-in offline benchmark isolates pre-decoded page assembly; no live CUBRID throughput improvement is claimed.
+
+* **cursor:** avoid slicing wholly unread fetchall pages ([#1360](https://github.com/cubrid-lab/pycubrid/issues/1360)) ([50bd093](https://github.com/cubrid-lab/pycubrid/commit/50bd093ed04ae6957279c7a4fc7095b95f47ee72))
+* **lob:** reduce peak memory for multi-reply reads ([#1361](https://github.com/cubrid-lab/pycubrid/issues/1361)) ([091340b](https://github.com/cubrid-lab/pycubrid/commit/091340b631882c4d340f9e0283882c0e99705634))
+* **protocol:** avoid copying UTF-8 FETCH text before decoding ([#1370](https://github.com/cubrid-lab/pycubrid/issues/1370)) ([74d8a73](https://github.com/cubrid-lab/pycubrid/commit/74d8a732be3f14e2c281ee1f14de78d22efd88d3))
 
 ### Documentation
 
@@ -67,6 +91,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Lesson screenshots** — the first-query and commit-and-rollback lessons each show a terminal screenshot of the real program output, in English and Korean; the text outputs are unchanged ([#1307](https://github.com/cubrid-lab/pycubrid/issues/1307), [PR #1319](https://github.com/cubrid-lab/pycubrid/pull/1319)) by @yeongseon.
 
 - **Commit type and release version** — `CONTRIBUTING.md` and its Korean page explain which commit types request a release, and that changes confined to tooling outside the published wheel use `test`, `ci`, `chore` or `docs` ([PR #1322](https://github.com/cubrid-lab/pycubrid/pull/1322)) by @yeongseon.
+
+* add Windows PowerShell contributor setup ([#1371](https://github.com/cubrid-lab/pycubrid/issues/1371)) ([90b62c7](https://github.com/cubrid-lab/pycubrid/commit/90b62c765928702f87452ccacb5f5b76706c1ac1))
+* condense five historical release notes from 1.12 through 1.15 ([#1356](https://github.com/cubrid-lab/pycubrid/issues/1356)) ([824d508](https://github.com/cubrid-lab/pycubrid/commit/824d5089f531063c9439ae1ec4d880bda09ec0c0))
+* condense the first eight published driver release notes ([#1357](https://github.com/cubrid-lab/pycubrid/issues/1357)) ([9d4ab1c](https://github.com/cubrid-lab/pycubrid/commit/9d4ab1cf5bf8af0108f3a7bdbadebfbc46ffb4a4))
+* condense the v1.16.0 driver release notes ([#1348](https://github.com/cubrid-lab/pycubrid/issues/1348)) ([b69dd18](https://github.com/cubrid-lab/pycubrid/commit/b69dd18f1b98d73bfe14a3e4fa97ee2aeebf84f7))
+* condense v1.11.0 release notes ([#1351](https://github.com/cubrid-lab/pycubrid/issues/1351)) ([2f91df0](https://github.com/cubrid-lab/pycubrid/commit/2f91df0a4bd4ad70bcb697003f25f4a2ee13090f))
+* condense v1.13.0 release notes ([#1353](https://github.com/cubrid-lab/pycubrid/issues/1353)) ([c454973](https://github.com/cubrid-lab/pycubrid/commit/c454973ed550a24a7521fe94f47280656bffe0e1))
+* condense v1.13.1 release notes ([#1349](https://github.com/cubrid-lab/pycubrid/issues/1349)) ([3139ded](https://github.com/cubrid-lab/pycubrid/commit/3139ded08740d56acf9b69bee34aad18a7a007c5))
+* condense v1.17.0 Compat release notes for readers ([#1345](https://github.com/cubrid-lab/pycubrid/issues/1345)) ([e4c6285](https://github.com/cubrid-lab/pycubrid/commit/e4c6285cb9992cbd3123e7592278e22410f5bfc9))
+* condense v1.17.1 release notes with verified attribution ([52346d0](https://github.com/cubrid-lab/pycubrid/commit/52346d0677fb65a411b5869e8c81e6044b9917b1))
+* condense v1.7.0 and v1.8.0 release notes ([#1358](https://github.com/cubrid-lab/pycubrid/issues/1358)) ([d3eadda](https://github.com/cubrid-lab/pycubrid/commit/d3eaddad6c7160422c792c71df217b905027b836))
+* condense v1.9.0 release notes ([#1350](https://github.com/cubrid-lab/pycubrid/issues/1350)) ([ae00df7](https://github.com/cubrid-lab/pycubrid/commit/ae00df7ea3a19f5d43134ceca219f0eb9aca9579))
+* curate five historical driver and Python compatibility releases ([#1354](https://github.com/cubrid-lab/pycubrid/issues/1354)) ([b3f4e60](https://github.com/cubrid-lab/pycubrid/commit/b3f4e607d36eeae024a1852a5e4f2abedbee4228))
+* curate historical driver release notes for v1.1.0 through v1.5.1 ([#1355](https://github.com/cubrid-lab/pycubrid/issues/1355)) ([de8d720](https://github.com/cubrid-lab/pycubrid/commit/de8d7207543e6156b1044a418fbdd5006a2cb013))
+* curate v1.17.1 release notes into concise component entries ([#1346](https://github.com/cubrid-lab/pycubrid/issues/1346)) ([52346d0](https://github.com/cubrid-lab/pycubrid/commit/52346d0677fb65a411b5869e8c81e6044b9917b1))
+* **examples:** warn against running example scripts on shared databases ([#1374](https://github.com/cubrid-lab/pycubrid/issues/1374)) ([132ec3d](https://github.com/cubrid-lab/pycubrid/commit/132ec3d8c0718543ca73316fe5540e3cafc69eb9))
+* note the approved retrospective cleanup of historical release notes ([#1369](https://github.com/cubrid-lab/pycubrid/issues/1369)) ([22fc322](https://github.com/cubrid-lab/pycubrid/commit/22fc3224fda2f8f211e5b5eeebbf42865439cab4))
+* recognize 2026 open source award ([#1377](https://github.com/cubrid-lab/pycubrid/issues/1377)) ([aec022a](https://github.com/cubrid-lab/pycubrid/commit/aec022a45d58b9470f4dcdbf4493948ac9013332))
+* **review:** align approval and change-request outcomes ([a3e425f](https://github.com/cubrid-lab/pycubrid/commit/a3e425f3070bb8a2b72c003d1b52b0247de46ead)), refs [#1314](https://github.com/cubrid-lab/pycubrid/issues/1314)
+* standardize concise component-led release note entries ([#1344](https://github.com/cubrid-lab/pycubrid/issues/1344)) ([97b2502](https://github.com/cubrid-lab/pycubrid/commit/97b2502c9765a80adbdd7c84f746f5e278e6ffa1))
+* welcome community improvement ideas ([#1308](https://github.com/cubrid-lab/pycubrid/issues/1308)) ([32a6669](https://github.com/cubrid-lab/pycubrid/commit/32a6669f6bb20fd8a5b98564d23f8c4671b70d57))
 
 ### CI
 
