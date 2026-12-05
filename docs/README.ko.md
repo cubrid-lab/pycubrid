@@ -23,6 +23,10 @@
 [![docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://cubrid-lab.github.io/pycubrid/)
 <!-- BADGES:END -->
 
+[![2026 Open Source Developer Contest - Bronze Award](https://img.shields.io/badge/2026_Open_Source_Developer_Contest-Bronze_Award-93602F?style=flat)](https://www.oss.kr/pages/10/4716)
+
+2026 오픈소스 개발자대회에서 동상(큐브리드 대표상)을 수상한 CUBRID Lab Python 생태계의 구성 프로젝트입니다.
+
 ---
 
 > **상태: DB-API 안정 지원(1.x), 확장 API는 지속 개선.** PEP 249 표준 API와
