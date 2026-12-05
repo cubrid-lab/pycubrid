@@ -116,6 +116,14 @@ class _SeedingCursor:
         elif sql.startswith("SELECT"):
             self._result = list(self.db.rows)
             self.db.select_sizes.append(len(self._result))
+        elif sql.startswith("UPDATE"):
+            value, min_id = params
+            assert isinstance(min_id, int)
+            self.db.update_sizes.append(sum(row_id > min_id for row_id, _ in self.db.rows))
+            self.db.rows = [
+                (row_id, value if row_id > min_id else previous)
+                for row_id, previous in self.db.rows
+            ]
         elif sql.startswith("DROP"):
             self.db.dropped = True
 
@@ -148,6 +156,7 @@ class _SeedingDatabase:
         self.rows: list[tuple[int, object]] = []
         self.log: list[str] = []
         self.select_sizes: list[int] = []
+        self.update_sizes: list[int] = []
         self.fail_insert = False
         self.fail_select = False
         self.dropped = False
@@ -188,10 +197,34 @@ def test_all_mode_does_not_seed_a_second_time(monkeypatch: pytest.MonkeyPatch) -
 
     # The INSERT stage's 3 rows are what SELECT sees; no extra seed rows are added.
     assert db.select_sizes == [3] * 3
+    assert db.update_sizes == [3] * 3
     assert db.log.count("INSERT") == 3 + 1 + 3  # insert stage, delete seed, delete re-seeds
 
 
-@pytest.mark.parametrize("operation", ["insert", "update", "delete"])
+def test_update_only_updates_a_seed_row_each_iteration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = _SeedingDatabase()
+
+    _run_cycle(monkeypatch, db, "update", iterations=2)
+
+    assert db.update_sizes == [1, 1]
+    assert db.rows == [(1, "upd-1")]
+    assert db.log == [
+        "CREATE",
+        "COMMIT",
+        "INSERT",
+        "COMMIT",
+        "UPDATE",
+        "UPDATE",
+        "COMMIT",
+        "DROP",
+        "COMMIT",
+    ]
+    assert db.dropped and db.closed
+
+
+@pytest.mark.parametrize("operation", ["insert", "delete"])
 def test_other_single_operations_are_not_seeded(
     monkeypatch: pytest.MonkeyPatch, operation: str
 ) -> None:
@@ -199,7 +232,7 @@ def test_other_single_operations_are_not_seeded(
 
     _run_cycle(monkeypatch, db, operation, iterations=2)
 
-    assert db.log.count("INSERT") == {"insert": 2, "update": 0, "delete": 3}[operation]
+    assert db.log.count("INSERT") == {"insert": 2, "delete": 3}[operation]
 
 
 def test_seed_failure_propagates_and_scratch_table_is_still_dropped(
@@ -228,10 +261,12 @@ def test_select_failure_propagates_and_scratch_table_is_still_dropped(
     assert db.dropped and db.closed
 
 
-def test_help_text_states_the_select_seed() -> None:
+def test_help_text_states_the_select_and_update_seeds() -> None:
     help_text = profile_execute._build_parser().format_help()
 
-    assert f"{profile_execute.SELECT_SEED_ROWS} rows" in " ".join(help_text.split())
+    normalized = " ".join(help_text.split())
+    assert f"{profile_execute.SELECT_SEED_ROWS} rows" in normalized
+    assert "update seeds one row" in normalized
 
 
 @pytest.mark.parametrize("iterations", [1, 3, 100])
