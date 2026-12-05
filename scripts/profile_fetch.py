@@ -105,10 +105,17 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# Keep seeding allocations bounded: the profiler measures fetch memory, so setup
+# must not build one Python list containing every sample row at once.
+_SEED_BATCH_SIZE = 500
+
+
 def _seed_rows(cursor: Any, row_count: int, *, sql: str) -> None:
-    """Insert *row_count* rows using executemany for speed."""
-    params = [("seed-" + str(i),) for i in range(row_count)]
-    cursor.executemany(sql, params)
+    """Insert *row_count* rows in bounded chunks, preserving seed order."""
+    for start in range(0, row_count, _SEED_BATCH_SIZE):
+        stop = min(start + _SEED_BATCH_SIZE, row_count)
+        params = [("seed-" + str(i),) for i in range(start, stop)]
+        cursor.executemany(sql, params)
 
 
 def run_fetchone(cursor: Any, iterations: int, *, sql: str) -> None:

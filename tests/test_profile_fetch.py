@@ -66,6 +66,28 @@ class _FakeCursor:
         return batch
 
 
+class _RecordingCursor:
+    """Captures executemany batches without touching a database."""
+
+    def __init__(self) -> None:
+        self.batches: list[list[tuple[str, ...]]] = []
+
+    def executemany(self, sql: str, params: list[tuple[str, ...]]) -> None:
+        self.batches.append(list(params))
+
+
+@pytest.mark.parametrize("row_count", [0, 1, 499, 500, 501, 1000])
+def test_seed_rows_uses_bounded_chunks_and_preserves_order(row_count: int) -> None:
+    cursor = _RecordingCursor()
+
+    profile_fetch._seed_rows(cursor, row_count, sql="INSERT INTO t VALUES (?)")
+
+    rows = [row for batch in cursor.batches for row in batch]
+    assert rows == [("seed-" + str(i),) for i in range(row_count)]
+    assert all(len(batch) <= 500 for batch in cursor.batches)
+    assert len(rows) == len(set(rows))
+
+
 def test_run_fetchone_issues_one_select_per_iteration_and_stops_at_none() -> None:
     cursor = _FakeCursor([("a-1",), ("a-2",)])
 
