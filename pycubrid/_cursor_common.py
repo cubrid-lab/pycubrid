@@ -462,6 +462,11 @@ def _float_literal(value: float) -> str:
     return float.__repr__(value)
 
 
+def _parameter_type_name(cls: type) -> str:
+    """Read the stored type name without metaclass or string-subclass hooks."""
+    return str.__str__(type.__dict__["__name__"].__get__(cls))
+
+
 def format_parameter(value: Any, *, no_backslash_escapes: bool = True) -> str:
     """Format a single Python value as a CUBRID SQL literal string."""
     if value is None:
@@ -551,7 +556,7 @@ def format_parameter(value: Any, *, no_backslash_escapes: bool = True) -> str:
             "expand the placeholders explicitly in the SQL, or wrap the elements "
             "in pycubrid.types.Set, Multiset or Sequence to bind a CUBRID collection"
         )
-    raise ProgrammingError("unsupported parameter type")
+    raise ProgrammingError(f"unsupported parameter type: {_parameter_type_name(cls)}")
 
 
 def bind_parameters(
