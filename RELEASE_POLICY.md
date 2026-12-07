@@ -525,6 +525,12 @@ Code without a corresponding documentation update is considered incomplete.
 Backward-compatible bug fixes ship in a **PATCH** release (§2). Recorded here so
 the documented release contract stays complete alongside `CHANGELOG.md`:
 
+- **Unsupported parameter type diagnostics (#1378)** — PATCH / error-message
+  correction. Generic literal and prepared binding errors identify the actual
+  Python type without including SQL or parameter values. `ProgrammingError`,
+  accepted/rejected inputs, specialized diagnostics and wire encodings are
+  unchanged. No public API or runtime dependency is added.
+
 - **`pycubrid.compat` removed (#1130)** — MINOR / breaking, under the optional-tier retirement
   in §3. The namespaces and their classes leave the public surface, importing them raises
   `ImportError` with the migration guide, and `api-baseline.json` drops only optional-tier

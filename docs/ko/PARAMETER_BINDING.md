@@ -80,7 +80,7 @@ pycubrid는 **드라이버 측 리터럴 바인딩**을 수행합니다. `cursor
 | `datetime.date` (하위 클래스 포함) | `DATE'YYYY-MM-DD'` — 연도는 4자리로 0 채움 | `_cursor_common.format_parameter` | `tests/test_param_security.py:116-118`, `::TestTemporalSubclassRendering` |
 | `datetime.time` (하위 클래스 포함) | `TIME'HH:MM:SS'` — 마이크로초와 `tzinfo` 버림 | `_cursor_common.format_parameter` | `tests/test_param_security.py:120-122`, `::TestTemporalSubclassRendering` |
 | `pycubrid.types.Set` / `Multiset` / `Sequence` | `SET{e1, e2, ...}` / `MULTISET{...}` / `SEQUENCE{...}` (각 키워드는 비어 있으면 `KEYWORD{}`로 렌더링됨, 예: `SET{}`); 각 원소는 연결의 이스케이프 모드로 이 표의 행에 따라 렌더링. 중첩된 타입 지정 컬렉션은 `ProgrammingError` 발생 (현재 메시지: `"nested collection parameters are not supported"`); 원소로 쓴 일반 컨테이너는 아래와 같이 거부. [타입 지정 컬렉션 파라미터](#타입-지정-컬렉션-파라미터) 참고 | `_cursor_common.py` `format_parameter`의 타입 지정 컬렉션 분기 | `tests/test_typed_collections.py`; `tests/test_replay_parity.py::typed_collection_parameters`, `::executemany_typed_collection_parameters`, `::typed_collection_backslash_escape_processing`; `tests/test_integration_collections.py::TestTypedCollectionParameters` |
-| 그 외 전부 (`__class__`로만 지원 타입인 척하는 객체 포함) | `ProgrammingError` (현재 메시지: `"unsupported parameter type"`) | `_cursor_common.format_parameter` | `tests/test_param_security.py:128-130`, `::TestClassSpoofing`; `tests/test_cursor.py:233-235` |
+| 그 외 전부 (`__class__`로만 지원 타입인 척하는 객체 포함) | `ProgrammingError` (현재 메시지: `"unsupported parameter type: <type name>"`) | `_cursor_common.format_parameter` | `tests/test_param_security.py:128-130`, `::TestClassSpoofing`; `tests/test_cursor.py:233-235` |
 
 정수는 `float`로 변환하지 않고 바로 10진수 문자열로 변환합니다.
 `10**1000`과 `-(10**1000)`처럼 float 범위를 초과하는 값도 포함됩니다.
@@ -168,9 +168,15 @@ pycubrid는 **드라이버 측 리터럴 바인딩**을 수행합니다. `cursor
   `None`이면 key를 읽지 않고 계속 naive `DATETIME`으로 렌더링합니다.
   `BaseException` 중단은 그대로 전달됩니다.
 
+일반적인 미지원 파라미터 오류에는 실제 Python 타입 이름이 포함됩니다. 예를 들어
+`unsupported parameter type: UUID` 또는
+`unsupported prepared parameter type: UUID`로 표시됩니다. SQL과 파라미터 값은
+포함하지 않으며, 진단 메시지를 만들 때 값의 `str()`이나 `repr()`을 호출하지 않습니다.
+지원 타입과 컬렉션 및 날짜/시간 관련 전용 오류는 변경되지 않습니다.
+
 타입 판별은 재정의된 `__class__`도 믿는 `isinstance()`가 아니라 `type(value)`를
 사용합니다. `__class__`로만 지원 타입인 척하는 객체(예: 투명 프록시)는
-`ProgrammingError("unsupported parameter type")`를 발생시키므로 바인딩 전에 풀어서
+`ProgrammingError("unsupported parameter type: <type name>")`를 발생시키므로 바인딩 전에 풀어서
 전달하세요. `escape_string()`도 `str`이 아닌 인자에 `ProgrammingError`를 발생시킵니다.
 
 일반 값의 렌더링은 연도 0 채움을 제외하면 이전과 같습니다.
@@ -243,10 +249,10 @@ cur.execute("SELECT id FROM t WHERE tags SUBSETEQ ?", (Set([1, 2, 3, 4]),))
 
 ### 바인딩 값으로 명시적으로 미지원
 
-- `datetime.timedelta` — 분기가 없음; `ProgrammingError("unsupported parameter type")` 발생.
+- `datetime.timedelta` — 분기가 없음; `ProgrammingError("unsupported parameter type: timedelta")` 발생.
 - `pycubrid.Lob` — `Lob` 인스턴스는 SQL 리터럴로 변환되지 않습니다. `BLOB`/`BIT` 타입 컬럼에는 raw `bytes`를 삽입하고, 대형 객체 워크플로우에는 `Connection.create_lob()`과 LOB 쓰기 API를 사용하세요(`pycubrid/lob.py`, `pycubrid/connection.py:333-339`).
 - 컬렉션(`list`, `tuple`, `set`, `frozenset`, `dict`)을 단일 바인딩 값으로 — 실행 가능한 메시지와 함께 `ProgrammingError` 발생 (현재 문구: `cannot bind a collection (list/tuple/set/frozenset/dict) as a single parameter; pycubrid does not auto-expand IN (?, ?, ...) — expand the placeholders explicitly in the SQL, or wrap the elements in pycubrid.types.Set, Multiset or Sequence to bind a CUBRID collection`). **자동 `IN (?, ?, ?)` 확장은 없습니다**. SQL에 플레이스홀더를 명시적으로 펼치세요. CUBRID 컬렉션을 바인딩하려면 원소를 [타입 지정 컬렉션 파라미터](#타입-지정-컬렉션-파라미터)로 감싸세요. 메시지도 이를 안내합니다.
-- 임의의 Python 객체 — `ProgrammingError("unsupported parameter type")` 발생.
+- 임의의 Python 객체 — `ProgrammingError("unsupported parameter type: <type name>")` 발생.
 
 ### Prepared 호스트 변수 매핑
 
@@ -441,7 +447,7 @@ DML 동사(`INSERT`, `UPDATE`, `DELETE`, `MERGE`)에 대해 `executemany`는:
 - **서버 측 타입 강제 변환의 정규화 없음.** 드라이버는 SQL 리터럴을 렌더링하고, CUBRID가 자기 규칙에 따라 리터럴을 대상 컬럼 타입으로 강제 변환합니다. 드라이버는 대상 컬럼에 맞춰 정밀도·스케일·문자셋을 조정하지 않습니다.
 - **드라이버 강제 길이 제한 없음.** 문자열, 바이트 버퍼, 렌더링된 SQL은 Python 메모리와 CUBRID 서버 제한으로만 제한됩니다.
 - **자동 `IN` 절 확장 없음.** 단일 바인딩 값으로 전달된 `list`/`tuple`/`set`은 `ProgrammingError`를 발생시킵니다. SQL 텍스트에서 플레이스홀더를 직접 펼치세요 (예: `f"... WHERE id IN ({','.join('?' * len(ids))})"`에 `params=tuple(ids)`).
-- **예외 메시지.** `ProgrammingError` 메시지의 정확한 문구("unsupported parameter type", "wrong number of parameters", "string parameter contains null byte", "nan and inf are not supported by CUBRID", "parameters must be a sequence")는 계약의 일부가 아닙니다. **예외 클래스**는 계약이며, **메시지 문구**는 다듬어질 수 있습니다.
+- **예외 메시지.** `ProgrammingError` 메시지의 정확한 문구("unsupported parameter type: <type name>", "wrong number of parameters", "string parameter contains null byte", "nan and inf are not supported by CUBRID", "parameters must be a sequence")는 계약의 일부가 아닙니다. **예외 클래스**는 계약이며, **메시지 문구**는 다듬어질 수 있습니다.
 - **위에 나열되지 않은 동작적 미묘함.** [타입 매핑](#타입-매핑-보장)이나 [문자열 이스케이프](#문자열-이스케이프)에 열거되지 않은 것은 보장이 아닙니다. 공개 API 서피스 게이트(`scripts/check_public_api.py`)는 동작 드리프트를 감지하지 않습니다. 구조적 서피스 변경만 감지합니다. [`RELEASE_POLICY.md`](https://github.com/cubrid-lab/pycubrid/blob/main/RELEASE_POLICY.md) §"게이트가 감지하지 *않는* 것"을 참고하세요.
 
 ---
