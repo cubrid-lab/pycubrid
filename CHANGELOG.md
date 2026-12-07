@@ -37,12 +37,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   )
   ```
 
-* **compat:** pycubrid.compat is removed; see the migration guide.
-
-### Added
-
-* **compat:** remove the pycubrid.compat namespaces ([#1137](https://github.com/cubrid-lab/pycubrid/issues/1137)) ([c93aa98](https://github.com/cubrid-lab/pycubrid/commit/c93aa98ad5fa50c2f5bd203bb7d27e04b0aa8d1b)), refs [#1130](https://github.com/cubrid-lab/pycubrid/issues/1130) [#1120](https://github.com/cubrid-lab/pycubrid/issues/1120)
-
 ### Changed
 
 - **Unused protocol internals removed** — Dead writer helpers, header functions and constants in `pycubrid.packet` and `pycubrid.constants`, plus unread connection state, are gone; these are internal, non-public names and runtime behavior is unchanged ([#1326](https://github.com/cubrid-lab/pycubrid/issues/1326), [PR #1334](https://github.com/cubrid-lab/pycubrid/pull/1334)) by @yeongseon.
@@ -52,7 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **The `pycubrid.compat` namespaces (#1130)** — only an error-only `pycubrid.compat` package
   remains, so that an import fails with guidance. The official-driver differential lane, its
   oracle build, its claim fixtures and the upstream scenario ledger went with them. The former
-  contract stays at the `v1.17.0` tag.
+  contract stays at the `v1.17.0` tag ([#1137](https://github.com/cubrid-lab/pycubrid/pull/1137), [#1130](https://github.com/cubrid-lab/pycubrid/issues/1130), [c93aa98](https://github.com/cubrid-lab/pycubrid/commit/c93aa98ad5fa50c2f5bd203bb7d27e04b0aa8d1b)).
 
 ### Fixed
 
@@ -64,7 +58,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 * **ci:** report nonzero test exits as failures ([#1367](https://github.com/cubrid-lab/pycubrid/issues/1367)) ([9327b2e](https://github.com/cubrid-lab/pycubrid/commit/9327b2e49a1c7975c7da67089f1a4492600f7b13))
 * **examples:** make transaction rollback deterministic ([#1291](https://github.com/cubrid-lab/pycubrid/issues/1291)) ([6235e71](https://github.com/cubrid-lab/pycubrid/commit/6235e7146adcc73f15523ec74936131c58fb6795))
-* **profile:** seed fetch rows in bounded chunks ([#1299](https://github.com/cubrid-lab/pycubrid/issues/1299)) ([d19a821](https://github.com/cubrid-lab/pycubrid/commit/d19a8218a3447b2a80c6486ed460f345cdbd4391))
 * **profile:** seed fetch rows in bounded chunks ([#1376](https://github.com/cubrid-lab/pycubrid/issues/1376)) ([d19a821](https://github.com/cubrid-lab/pycubrid/commit/d19a8218a3447b2a80c6486ed460f345cdbd4391))
 * reject non-finite medians in benchmark comparison inputs ([#1300](https://github.com/cubrid-lab/pycubrid/issues/1300)) ([6586b0c](https://github.com/cubrid-lab/pycubrid/commit/6586b0c6ac54a439f36fdc8b5d0c998cc40714bd))
 * reject nonpositive connection profiler iterations ([#1301](https://github.com/cubrid-lab/pycubrid/issues/1301)) ([bff85e7](https://github.com/cubrid-lab/pycubrid/commit/bff85e71d3ad3195ec6ec1fa12a0d2cff31d7c98))
