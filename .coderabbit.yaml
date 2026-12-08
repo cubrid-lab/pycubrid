@@ -7,6 +7,7 @@ reviews:
   profile: chill
   auto_approvals:
     enabled: false
+    allow_author_approval: false
   high_level_summary: true
   high_level_summary_in_walkthrough: true
   poem: false
@@ -14,11 +15,12 @@ reviews:
   auto_review:
     enabled: true
     auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 0
     drafts: false
   path_instructions:
     - path: "**/*"
       instructions: |
-        Follow AGENTS.md and CONTRIBUTING.md and their applicable linked guides.
+        Follow AGENTS.md, CONTRIBUTING.md and the applicable CUBRID Lab PR review standard.
         Apply the same acceptance criteria to human-authored and AI-assisted changes.
         Focus on observable defects, security, compatibility, and maintainability.
         Treat deterministic CI results as authoritative; do not duplicate formatting-only findings.
