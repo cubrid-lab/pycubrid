@@ -6,11 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.18.1] - 2026-12-08
+
 ### Fixed
 
 - Unsupported parameter errors now identify the rejected Python type in literal
   and prepared binding, without including SQL or parameter values. The exception
   class and accepted parameter types are unchanged (#1378).
+
+* **binding:** identify unsupported parameter types in errors ([#1379](https://github.com/cubrid-lab/pycubrid/issues/1379)) ([0dd4939](https://github.com/cubrid-lab/pycubrid/commit/0dd4939b9e207537cf7a6feb01458d2662f2f5ce))
 
 ## [1.18.0] - 2026-12-05
 
