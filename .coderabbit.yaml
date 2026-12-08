@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+inheritance: true
+early_access: false
+tone_instructions: "Be concise and evidence-based. Prioritize correctness, security, compatibility, and regressions. Identify the affected behavior and actionable fix. Distinguish blocking findings from optional suggestions."
+reviews:
+  profile: chill
+  auto_approvals:
+    enabled: false
+    allow_author_approval: false
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  poem: false
+  in_progress_fortune: false
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 0
+    drafts: false
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Follow AGENTS.md, CONTRIBUTING.md and the applicable CUBRID Lab PR review standard.
+        Apply the same acceptance criteria to human-authored and AI-assisted changes.
+        Focus on observable defects, security, compatibility, and maintainability.
+        Treat deterministic CI results as authoritative; do not duplicate formatting-only findings.
+        Do not imply that an AI review replaces independent review or the maintainer's merge decision.
+        Respect contributor-reserved work and existing release and CI safeguards.
+    - path: "pycubrid/**"
+      instructions: |
+        Check PEP 249 contracts, CUBRID CAS protocol compatibility, packet framing, parameter binding, error mapping, and sync/async parity where applicable.
+        Review transaction semantics, reconnection, handle cleanup, cancellation, resource lifetime, and malformed or truncated responses.
+        Flag SQL injection, unsafe interpolation, credentials exposure, unsupported Python syntax and unintentional public API changes.
+        Use the repository support matrix and protocol guides rather than assuming another database's semantics.
+    - path: "tests/**"
+      instructions: |
+        Check reproducible regressions and observable driver contracts; preserve required coverage and live integration gates.
+        Do not mistake skipped or unreachable integration tests for successful validation.
+        Avoid duplicate cases and implementation-detail assertions without additional behavioral coverage.
+    - path: ".github/workflows/**"
+      instructions: |
+        Review permissions, untrusted PR inputs, secret exposure, and release integrity.
+        Preserve required CI, support-matrix verification and documented release procedures.
+    - path: "docs/**"
+      instructions: |
+        Verify examples and claims against the public API, CUBRID support matrix, and protocol behavior.
+        Follow repository documentation and translation policies.
+chat:
+  auto_reply: true
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CONTRIBUTING.md"
+  learnings:
+    scope: local
