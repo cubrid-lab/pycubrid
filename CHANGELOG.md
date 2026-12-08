@@ -6,11 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.18.1] - 2026-12-08
+
 ### Fixed
 
 - Unsupported parameter errors now identify the rejected Python type in literal
   and prepared binding, without including SQL or parameter values. The exception
-  class and accepted parameter types are unchanged (#1378).
+  class and accepted parameter types are unchanged (#1378, #1379).
 
 ## [1.18.0] - 2026-12-05
 
