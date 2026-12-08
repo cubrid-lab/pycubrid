@@ -129,6 +129,8 @@ examples`)를 공유하므로 Markdown을 다시 포맷하지 않습니다. stri
 
 ## PR 지침
 
+이 저장소는 CUBRID Lab [PR 리뷰 표준](https://github.com/cubrid-lab/.github/blob/main/docs/PR_REVIEW_STANDARD.md)을 따릅니다. 병합 전에 자동 리뷰 결과(CodeRabbit, Greptile, CodeQL)를 확인하고, 늦게 달린 코멘트를 포함해 모든 리뷰 코멘트에 답글을 남깁니다. 라이브러리 코드, 공개 API, CI·배포 워크플로, 릴리스 노트 변경에는 변경을 작성하지 않은 에이전트나 사람의 독립 리뷰가 추가로 필요하며, 작성자는 자신의 PR을 승인하지 않습니다.
+
 1. 변경을 한 가지 목적에 집중하고 PR 설명에 동기를 적으세요.
 2. 동작 변경에 맞는 테스트를 추가하거나 갱신하세요.
 3. 가능하면 오프라인 `make test`를 실행하고, 전체 검증에는 `make verify`(`make check`, `make test`, 이어서
