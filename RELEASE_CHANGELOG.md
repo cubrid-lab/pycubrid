@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.1](https://github.com/cubrid-lab/pycubrid/compare/v1.18.0...v1.18.1) (2026-12-08)
+
+
+### Fixed
+
+* **binding:** identify unsupported parameter types in errors ([#1379](https://github.com/cubrid-lab/pycubrid/issues/1379)) ([0dd4939](https://github.com/cubrid-lab/pycubrid/commit/0dd4939b9e207537cf7a6feb01458d2662f2f5ce))
+
 ## [1.18.0](https://github.com/cubrid-lab/pycubrid/compare/v1.17.1...v1.18.0) (2026-12-05)
 
 
