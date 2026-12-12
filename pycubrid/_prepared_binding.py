@@ -76,10 +76,20 @@ class _PreparedScalar:
             if len(self.payload) != 4:
                 raise ProgrammingError("prepared INT must have four value bytes")
         elif self.type_code == CUBRIDDataType.CHAR:
-            if not self.payload.endswith(b"\x00") or b"\x00" in self.payload[:-1]:
+            payload = self.payload
+            if type(payload) is not bytes:
+                # Copy the stored bytes through the base class, as the
+                # bytes branch of _encode_prepared_scalar does, so a
+                # subclass cannot lie through find() or the buffer protocol.
+                payload = bytes.__getitem__(payload, slice(None))
+            nul = payload.find(b"\x00")
+            # The first NUL must be the terminal one; an empty payload has none.
+            if nul < 0 or nul != len(payload) - 1:
                 raise ProgrammingError("prepared CHAR must have one terminal NUL")
             try:
-                self.payload[:-1].decode(self.encoding)
+                # Decoding the memoryview slice validates the same bytes
+                # as payload[:-1].decode(...) without copying them first.
+                str(memoryview(payload)[:-1], self.encoding)
             except UnicodeDecodeError:
                 raise DataError(
                     f"prepared CHAR is not valid {_codec_label(self.encoding)}"

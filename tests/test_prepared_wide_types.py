@@ -318,6 +318,96 @@ def test_scalar_accepts_plain_numeric_text(payload: bytes) -> None:
     assert _PreparedScalar(CUBRIDDataType.NUMERIC, payload).payload == payload
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("", b"\x00"),
+        ("hello", b"hello\x00"),
+        ("hello" * 200, b"hello" * 200 + b"\x00"),
+        ("한글" * 500, ("한글" * 500).encode() + b"\x00"),
+    ],
+    ids=["empty", "short", "ascii-long", "hangul-long"],
+)
+def test_char_text_encodes_to_the_same_bytes(text: str, expected: bytes) -> None:
+    # Empty text is one terminal NUL, not an empty payload or SQL NULL.
+    scalar = _encode_prepared_scalar(text)
+    assert scalar.type_code == CUBRIDDataType.CHAR
+    assert scalar.payload == expected
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [b"", b"abc", b"a\x00b\x00", b"\x00\x00"],
+    ids=["empty", "missing-nul", "embedded-nul", "double-nul"],
+)
+def test_char_scalar_requires_one_terminal_nul(payload: bytes) -> None:
+    with pytest.raises(ProgrammingError, match="one terminal NUL"):
+        _PreparedScalar(CUBRIDDataType.CHAR, payload)
+
+
+@pytest.mark.parametrize(
+    ("payload", "encoding"),
+    [
+        (b"\x00", "utf-8"),
+        (b"hello\x00", "utf-8"),
+        (("한글" * 500).encode() + b"\x00", "utf-8"),
+        (b"\xc7\xd1\x00", "euc_kr"),
+        (b"\xff\x00", "iso8859-1"),
+    ],
+    ids=["empty", "ascii", "hangul", "euc-kr", "latin-1"],
+)
+def test_char_scalar_accepts_valid_text(payload: bytes, encoding: str) -> None:
+    assert _PreparedScalar(CUBRIDDataType.CHAR, payload, encoding).payload == payload
+
+
+@pytest.mark.parametrize(
+    ("payload", "encoding"),
+    [
+        (b"\xff\x00", "utf-8"),
+        # A truncated sequence right before the terminator is still invalid:
+        # the terminal NUL is not part of the text being decoded.
+        (b"\xe2\x82\x00", "utf-8"),
+        (b"\xc7\x00", "euc_kr"),
+        (b"\xff\x00", "ascii"),
+        (b"a\x00", "utf-16"),
+    ],
+    ids=["utf-8-invalid", "utf-8-truncated", "euc-kr-invalid", "ascii-invalid", "utf-16-truncated"],
+)
+def test_char_scalar_rejects_invalid_text(payload: bytes, encoding: str) -> None:
+    with pytest.raises(DataError, match="prepared CHAR is not valid"):
+        _PreparedScalar(CUBRIDDataType.CHAR, payload, encoding)
+
+
+class _LyingPayload(bytes):
+    """A bytes payload whose lookup methods deny the stored bytes."""
+
+    def __contains__(self, item: object) -> bool:
+        return False
+
+    def __getitem__(self, key: object) -> bytes:
+        return b"EVIL"
+
+    def endswith(self, suffix: object, *args: object) -> bool:
+        return True
+
+    def find(self, *args: object) -> int:
+        return 999
+
+    def decode(self, *args: object) -> str:
+        return "EVIL"
+
+
+def test_char_scalar_validates_the_stored_bytes_of_a_subclass() -> None:
+    # The validation must see the stored bytes, not the overridden methods.
+    assert _PreparedScalar(CUBRIDDataType.CHAR, _LyingPayload(b"real\x00")).payload == b"real\x00"
+    with pytest.raises(ProgrammingError, match="one terminal NUL"):
+        _PreparedScalar(CUBRIDDataType.CHAR, _LyingPayload(b"real"))
+    with pytest.raises(ProgrammingError, match="one terminal NUL"):
+        _PreparedScalar(CUBRIDDataType.CHAR, _LyingPayload(b"a\x00b\x00"))
+    with pytest.raises(DataError, match="prepared CHAR is not valid"):
+        _PreparedScalar(CUBRIDDataType.CHAR, _LyingPayload(b"\xff\x00"))
+
+
 # -- FC3 frame ----------------------------------------------------------------
 
 
