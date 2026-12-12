@@ -333,7 +333,8 @@ lifecycle, LOB I/O) is configured under `[tool.mutmut]` in `pyproject.toml`, run
 against the offline suite:
 
 ```bash
-pip install -e . --group dev --group mutation
+uv sync --locked --no-default-groups --group dev --group mutation
+# pip fallback: pip install -e . --group dev --group mutation
 make mutation          # mutmut run && mutmut results
 ```
 

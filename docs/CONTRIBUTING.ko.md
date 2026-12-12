@@ -46,9 +46,13 @@ pip install -e . --group dev
 # 또는 가상 환경을 활성화한 상태에서는: make install
 ```
 
-`dev` 그룹은 `test`, `lint`, `security`, `release` 그룹을 포함합니다. pip 폴백에서는 특정 도구만
-필요하면 해당 그룹만 설치하세요. 예를 들어 문서 사이트는 `pip install --group docs`,
-뮤테이션 테스트는 `pip install -e . --group dev --group mutation`입니다. 이전의
+`dev` 그룹은 `test`, `lint`, `security`, `release` 그룹을 포함합니다. 권장 uv 설정에서는
+작업에 필요한 그룹만 동기화하세요. 예를 들어 문서 사이트는
+`uv sync --locked --no-default-groups --group docs`, 뮤테이션 테스트는
+`uv sync --locked --no-default-groups --group dev --group mutation`입니다(`uv sync`는
+요청하지 않은 그룹의 패키지를 제거하므로 Make 대상이 테스트 도구를 쓰면 `dev`를 포함하세요).
+pip 폴백의 해당 명령은 `pip install --group docs`와
+`pip install -e . --group dev --group mutation`입니다. 이전의
 `pip install -e ".[dev]"` extra는 더 이상 없으며 `pip install -e . --group dev`로
 대체되었습니다(#784).
 
@@ -193,7 +197,8 @@ AI 검토 결과 역시 참고자료입니다. 단, 워크플로 권한, 연결/
 문서를 변경하면 `python scripts/generate_llms_full.py`로 `docs/llms-full.txt`를
 다시 생성하세요. 이 명령은 표준 `docs/llms.txt` 인덱스도 루트 `llms.txt`에
 복사합니다. `docs/llms.txt`만 편집하고, 생성 파일 중 하나라도 오래되면 CI가
-실패합니다. 고정된 도구(`pip install --group docs`)를 설치한 뒤
+실패합니다. 고정된 도구(`uv sync --locked --no-default-groups --group docs`, pip 폴백:
+`pip install --group docs`)를 설치한 뒤
 기존 사이트 검사 `mkdocs build --strict`를 실행하세요.
 `python scripts/check_docs_links.py`는 필수 `docs-check` CI 작업처럼 깨진 로컬 링크,
 앵커, 닫히지 않은 코드 펜스와 없는 명령을 보고합니다. AI 검토 의견과 실제로

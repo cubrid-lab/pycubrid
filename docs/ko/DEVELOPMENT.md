@@ -311,7 +311,8 @@ CAS 세션으로 보냈습니다. 이제 `COMMIT` 전에 새 값을 기록하므
 설정되어 있으며 오프라인 스위트를 대상으로 실행합니다:
 
 ```bash
-pip install -e . --group dev --group mutation
+uv sync --locked --no-default-groups --group dev --group mutation
+# pip 폴백: pip install -e . --group dev --group mutation
 make mutation          # mutmut run && mutmut results
 ```
 

@@ -50,6 +50,7 @@ git clone https://github.com/cubrid-lab/pycubrid.git
 cd pycubrid
 uv sync --locked --no-default-groups --group dev --python 3.12
 source .venv/bin/activate
+pre-commit install   # optional: enable the repository's Git hooks
 make doctor
 ```
 

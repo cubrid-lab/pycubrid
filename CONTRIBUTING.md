@@ -103,9 +103,13 @@ do not need a CUBRID server or Docker. The PowerShell steps and Docker
 integration have not been verified on Windows.
 
 The `dev` group includes the `test`, `lint`, `security` and `release` groups.
-With the pip fallback, install a single group when only that tool set is
-needed, for example `pip install --group docs` for the documentation site or
-`pip install -e . --group dev --group mutation` for mutation testing. The former
+With the recommended uv setup, sync only the group a task needs, for example
+`uv sync --locked --no-default-groups --group docs` for the documentation site
+or `uv sync --locked --no-default-groups --group dev --group mutation` for
+mutation testing (`uv sync` removes packages outside the requested groups, so
+keep `dev` when a Make target needs the test tools). With the pip fallback, the
+equivalent commands are `pip install --group docs` and
+`pip install -e . --group dev --group mutation`. The former
 `pip install -e ".[dev]"` extra no longer exists; it is replaced by
 `pip install -e . --group dev` (#784).
 
@@ -268,7 +272,8 @@ When changing docs, regenerate `docs/llms-full.txt` with
 `docs/llms.txt` index to the root `llms.txt`; edit only `docs/llms.txt`, and CI
 fails if either generated file is stale) and run the existing site check
 `mkdocs build --strict` after installing its documented tooling
-(`pip install --group docs`). `python scripts/check_docs_links.py` reports broken local
+(`uv sync --locked --no-default-groups --group docs`; pip fallback:
+`pip install --group docs`). `python scripts/check_docs_links.py` reports broken local
 links, anchors, unclosed code fences and missing commands, as the required `docs-check`
 CI job does. AI review feedback is separate from commands
 actually executed; report both accurately, including gaps and existing warnings.
