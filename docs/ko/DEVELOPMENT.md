@@ -33,6 +33,7 @@ pycubrid를 설정·테스트·기여하는 데 필요한 모든 것.
 | 요구사항      | 버전    | 비고 |
 |---------------|---------|------|
 | Python        | 3.11+   | `pyproject.toml`의 `requires-python`과 동일 |
+| uv            | 0.12.17 | 권장 로컬 설정. CI가 `.github/workflows/ci.yml`에 고정하는 버전 |
 | Docker        | 최신    | 통합 테스트에만 필요 |
 | CUBRID Server | 10.2–11.4 | Docker 또는 로컬 설치 |
 
@@ -40,16 +41,31 @@ pycubrid를 설정·테스트·기여하는 데 필요한 모든 것.
 
 ## 설치
 
+먼저 uv 0.12.17을 설치하세요([uv 설치 문서](https://docs.astral.sh/uv/getting-started/installation/) 참조). 그런 다음 커밋된 `uv.lock`을 사용하세요. 아래의 `--python 3.12`는 예시일 뿐이며 Python 3.11+ 최소 버전을 올리지 않습니다. Make나 pre-commit을 실행하기 전에 모든 새 터미널에서 `.venv`를 활성화하세요. 그래야 모든 명령(언어 시스템 방식의 pre-commit 훅 포함)이 그 인터프리터를 사용합니다. `uv sync`는 CI가 내보내는 것과 같은 잠긴 `dev` 그룹을 선택하지만, CI의 해시 검증이나 `--only-binary` 정책까지 재현하지는 않습니다. 해시 검증을 거치는 설치는 계속 CI가 담당합니다([CI 설치 정책](CI_POLICY.md#의존성-설치) 참조).
+
 ```bash
 # 저장소 클론
 git clone https://github.com/cubrid-lab/pycubrid.git
 cd pycubrid
 
-# dev 의존성 그룹과 함께 개발 모드로 설치(pip 25.1 이상)
-pip install -e . --group dev
+# 권장: CI에 고정한 uv로 잠긴 개발 그룹 설치
+uv --version        # expect: uv 0.12.17
+uv lock --check
+uv sync --locked --no-default-groups --group dev --python 3.12
+source .venv/bin/activate
+make doctor
+```
 
-# 또는 Makefile 사용
-make install
+**폴백(pip):** uv를 사용할 수 없으면 기존 pip 설정도 그대로 동작합니다. 가상 환경을 직접 만들고 활성화한 다음 `dev` 그룹을 설치하거나, 활성화된 환경에서 `make install`을 실행하세요:
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+
+# dev 의존성 그룹과 함께 개발 모드로 설치(pip 25.1 이상)
+python -m pip install --upgrade pip
+pip install -e . --group dev
+# 또는 가상 환경을 활성화한 상태에서는: make install
 ```
 
 ### dev 의존성

@@ -38,15 +38,44 @@ mandatory boilerplate field.
 ### Prerequisites
 
 - Python 3.11+
+- uv 0.12.17 (recommended local setup; the version CI pins in
+  `.github/workflows/ci.yml`)
 - Git
 - Docker (for integration tests)
 
 ### Installation
 
+The recommended local setup uses the committed `uv.lock` with the CI-pinned
+uv version. Install uv 0.12.17 first (see the [uv installation
+documentation](https://docs.astral.sh/uv/getting-started/installation/)), then
+confirm the version and sync the locked development group. Python 3.12 in the
+command below is an example only; it does not raise the Python 3.11+ minimum.
+
 ```bash
 git clone https://github.com/cubrid-lab/pycubrid.git
 cd pycubrid
 
+uv --version        # expect: uv 0.12.17
+uv lock --check
+uv sync --locked --no-default-groups --group dev --python 3.12
+source .venv/bin/activate
+make doctor
+```
+
+Activate `.venv` in every new terminal before running Make or pre-commit, so
+every command uses that interpreter. The pre-commit Ruff and Mypy hooks are
+`language: system` hooks (see [Code Style](#code-style) below), so they run
+through `python3` on your `PATH` from the active environment. `uv sync`
+selects the same locked `dev` group that CI exports, but it does not
+reproduce CI's hash verification or `--only-binary` policy; CI remains the
+hash-verified install (see the dependency installation section of
+`docs/CI_POLICY.md`).
+
+**Fallback (pip):** If uv is unavailable, the existing pip setup still works.
+Create and activate a virtual environment yourself, then install the `dev`
+group (or run `make install` in the activated environment):
+
+```bash
 python3 -m venv venv
 source venv/bin/activate
 
@@ -54,6 +83,7 @@ source venv/bin/activate
 # so `--group` needs pip 25.1 or later (`uv pip install -e . --group dev` also works).
 python -m pip install --upgrade pip
 pip install -e . --group dev
+# or, with the virtual environment active: make install
 ```
 
 **Windows PowerShell (unverified):** After cloning the repository and running
@@ -73,14 +103,15 @@ do not need a CUBRID server or Docker. The PowerShell steps and Docker
 integration have not been verified on Windows.
 
 The `dev` group includes the `test`, `lint`, `security` and `release` groups.
-Install a single group when only that tool set is needed, for example
-`pip install --group docs` for the documentation site or
+With the pip fallback, install a single group when only that tool set is
+needed, for example `pip install --group docs` for the documentation site or
 `pip install -e . --group dev --group mutation` for mutation testing. The former
 `pip install -e ".[dev]"` extra no longer exists; it is replaced by
 `pip install -e . --group dev` (#784).
 
-`make doctor` then confirms that every required tool runs from that environment;
-it exits non-zero, without a success line, when one is missing or broken.
+With either setup, `make doctor` then confirms that every required tool runs
+from that environment; it exits non-zero, without a success line, when one is
+missing or broken.
 `make help` lists the other targets grouped by purpose.
 
 ## Running Tests
@@ -156,7 +187,8 @@ To auto-fix:
 make format
 ```
 
-Activate the project development environment (`pip install -e . --group dev`) before
+Activate the project development environment (the `.venv` created by the
+recommended `uv sync` above, or the pip fallback environment) before
 running Make or pre-commit. The Ruff and Mypy pre-commit hooks are `repo: local`,
 `language: system` hooks that invoke `python3 -m ruff`/`python3 -m mypy` from that
 same active environment, so there is a single source of truth for each tool's

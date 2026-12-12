@@ -31,6 +31,7 @@ Everything you need to set up, test, and contribute to pycubrid.
 | Requirement   | Version  | Notes |
 |---------------|----------|-------|
 | Python        | 3.11+    | Matches `requires-python` in `pyproject.toml` |
+| uv            | 0.12.17  | Recommended local setup; the version CI pins in `.github/workflows/ci.yml` |
 | Docker        | Latest   | Only for integration tests |
 | CUBRID Server | 10.2–11.4 | Via Docker or local install |
 
@@ -38,16 +39,41 @@ Everything you need to set up, test, and contribute to pycubrid.
 
 ## Installation
 
+Install uv 0.12.17 first (see the [uv installation
+documentation](https://docs.astral.sh/uv/getting-started/installation/)), then
+use the committed `uv.lock`. The `--python 3.12` below is an example only; it
+does not raise the Python 3.11+ minimum. Activate `.venv` in every new
+terminal before running Make or pre-commit, so every command (including the
+`language: system` pre-commit hooks) uses that interpreter. `uv sync` selects
+the same locked `dev` group that CI exports, but it does not reproduce CI's
+hash verification or `--only-binary` policy; CI remains the hash-verified
+install (see [CI installation policy](CI_POLICY.md#dependency-installation)).
+
 ```bash
 # Clone the repository
 git clone https://github.com/cubrid-lab/pycubrid.git
 cd pycubrid
 
-# Install in development mode with the dev dependency group (pip 25.1+)
-pip install -e . --group dev
+# Recommended: locked development group with the CI-pinned uv
+uv --version        # expect: uv 0.12.17
+uv lock --check
+uv sync --locked --no-default-groups --group dev --python 3.12
+source .venv/bin/activate
+make doctor
+```
 
-# Or use the Makefile
-make install
+**Fallback (pip):** If uv is unavailable, the existing pip setup still works.
+Create and activate a virtual environment yourself, then install the `dev`
+group, or run `make install` in the activated environment:
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+
+# Install in development mode with the dev dependency group (pip 25.1+)
+python -m pip install --upgrade pip
+pip install -e . --group dev
+# or, with the virtual environment active: make install
 ```
 
 ### Dev Dependencies

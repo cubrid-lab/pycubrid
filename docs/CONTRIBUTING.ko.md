@@ -12,15 +12,30 @@ GitHub 이슈, PR과 댓글은 영어로 작성하세요. 현지화 문서 기�
 ### 사전 준비
 
 - Python 3.11+
+- uv 0.12.17 (권장 로컬 설정. CI가 `.github/workflows/ci.yml`에 고정하는 버전)
 - Git
 - Docker (통합 테스트용)
 
 ### 설치
 
+권장 로컬 설정은 CI에 고정한 uv 버전으로 커밋된 `uv.lock`을 사용합니다. 먼저 uv 0.12.17을 설치하세요([uv 설치 문서](https://docs.astral.sh/uv/getting-started/installation/) 참조). 그런 다음 버전을 확인하고 잠긴 개발 그룹을 동기화하세요. 아래 명령의 Python 3.12는 예시일 뿐이며 Python 3.11+ 최소 버전을 올리지 않습니다.
+
 ```bash
 git clone https://github.com/cubrid-lab/pycubrid.git
 cd pycubrid
 
+uv --version        # expect: uv 0.12.17
+uv lock --check
+uv sync --locked --no-default-groups --group dev --python 3.12
+source .venv/bin/activate
+make doctor
+```
+
+모든 새 터미널에서 `.venv`를 활성화한 뒤 Make나 pre-commit을 실행하세요. 그래야 모든 명령이 그 인터프리터를 사용합니다. pre-commit의 Ruff와 Mypy 훅은 `language: system` 방식이므로(아래 [코드 스타일](#코드-스타일) 참조), `PATH`에 있는 활성 환경의 `python3`으로 실행됩니다. `uv sync`는 CI가 내보내는 것과 같은 잠긴 `dev` 그룹을 선택하지만, CI의 해시 검증이나 `--only-binary` 정책까지 재현하지는 않습니다. 해시 검증을 거치는 설치는 계속 CI가 담당합니다(`docs/CI_POLICY.md`의 의존성 설치 절 참조).
+
+**폴백(pip):** uv를 사용할 수 없으면 기존 pip 설정도 그대로 동작합니다. 가상 환경을 직접 만들고 활성화한 다음 `dev` 그룹을 설치하거나, 활성화된 환경에서 `make install`을 실행하세요:
+
+```bash
 python3 -m venv venv
 source venv/bin/activate
 
@@ -28,15 +43,16 @@ source venv/bin/activate
 # `--group`에는 pip 25.1 이상이 필요합니다(`uv pip install -e . --group dev`도 됩니다).
 python -m pip install --upgrade pip
 pip install -e . --group dev
+# 또는 가상 환경을 활성화한 상태에서는: make install
 ```
 
-`dev` 그룹은 `test`, `lint`, `security`, `release` 그룹을 포함합니다. 특정 도구만
+`dev` 그룹은 `test`, `lint`, `security`, `release` 그룹을 포함합니다. pip 폴백에서는 특정 도구만
 필요하면 해당 그룹만 설치하세요. 예를 들어 문서 사이트는 `pip install --group docs`,
 뮤테이션 테스트는 `pip install -e . --group dev --group mutation`입니다. 이전의
 `pip install -e ".[dev]"` extra는 더 이상 없으며 `pip install -e . --group dev`로
 대체되었습니다(#784).
 
-이어서 `make doctor`로 필요한 모든 도구가 이 환경에서 실행되는지 확인하세요. 하나라도
+어느 설정을 쓰든 이어서 `make doctor`로 필요한 모든 도구가 이 환경에서 실행되는지 확인하세요. 하나라도
 없거나 동작하지 않으면 성공 메시지 없이 0이 아닌 상태로 종료합니다. `make help`는 나머지
 대상을 목적별로 묶어 보여 줍니다.
 
@@ -107,7 +123,7 @@ make format
 ```
 
 Make나 pre-commit을 실행하기 전에 프로젝트 개발 환경
-(`pip install -e . --group dev`)을 활성화하세요. Ruff와 Mypy pre-commit 훅은
+(위의 권장 `uv sync`로 만든 `.venv` 또는 pip 폴백 환경)을 활성화하세요. Ruff와 Mypy pre-commit 훅은
 `repo: local`, `language: system`이며, 같은 활성 환경에서
 `python3 -m ruff`/`python3 -m mypy`를 실행합니다. 각 도구 버전의 단일 기준은
 `pyproject.toml`에 고정된 정확한 버전입니다. 커밋할 때 훅을 실행하려면 이 환경이나

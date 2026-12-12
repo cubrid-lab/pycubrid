@@ -48,8 +48,17 @@ directly under `docs/`, and `scripts/check_agents_docs.py` checks their links an
 ```bash
 git clone https://github.com/cubrid-lab/pycubrid.git
 cd pycubrid
-make install          # pip install -e . --group dev (pip 25.1+)
+uv sync --locked --no-default-groups --group dev --python 3.12
+source .venv/bin/activate
+make doctor
 ```
+
+The recommended setup uses the committed `uv.lock` with the CI-pinned uv
+0.12.17 (confirm with `uv --version`); Python 3.12 above is an example, not a
+new minimum. Activate `.venv` before running Make or pre-commit so every
+command uses that interpreter. Fallback: `make install` (pip 25.1+,
+`pip install -e . --group dev`) in an activated virtual environment. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the full setup and the pip fallback.
 
 ### Key Commands
 
