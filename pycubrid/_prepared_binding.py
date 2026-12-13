@@ -87,13 +87,12 @@ class _PreparedScalar:
             if nul < 0 or nul != len(payload) - 1:
                 raise ProgrammingError("prepared CHAR must have one terminal NUL")
             try:
-                # Keep the slice decode: decoding a memoryview measured
-                # slower at short, long-ASCII and Hangul sizes alike.
-                # Empirical measurements (Python 3.11 / Linux x86_64):
-                #   short ASCII:     slice=0.17us, memview=0.44us (2.59x slower)
-                #   long ASCII:      slice=0.34us, memview=0.55us (1.61x slower)
-                #   Hangul utf-8:    slice=0.25us, memview=0.51us (2.08x slower)
-                #   Hangul euc-kr:   slice=0.58us, memview=0.85us (1.46x slower)
+                # Keep the slice decode: in the measurements recorded on
+                # PR #1389 (baseline ee91b08, Python 3.11.6, Linux x86_64),
+                # decoding a memoryview was slower than this slice decode
+                # at short, long-ASCII and Hangul sizes alike, while the
+                # single find() scan above was repeatably faster than the
+                # baseline endswith-plus-slice scan.
                 payload[:-1].decode(self.encoding)
             except UnicodeDecodeError:
                 raise DataError(
