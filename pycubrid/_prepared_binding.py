@@ -80,16 +80,16 @@ class _PreparedScalar:
             if type(payload) is not bytes:
                 # Copy the stored bytes through the base class, as the
                 # bytes branch of _encode_prepared_scalar does, so a
-                # subclass cannot lie through find() or the buffer protocol.
+                # subclass cannot lie through find().
                 payload = bytes.__getitem__(payload, slice(None))
             nul = payload.find(b"\x00")
             # The first NUL must be the terminal one; an empty payload has none.
             if nul < 0 or nul != len(payload) - 1:
                 raise ProgrammingError("prepared CHAR must have one terminal NUL")
             try:
-                # Decoding the memoryview slice validates the same bytes
-                # as payload[:-1].decode(...) without copying them first.
-                str(memoryview(payload)[:-1], self.encoding)
+                # Keep the slice decode: decoding a memoryview measured
+                # slower at short, long-ASCII and Hangul sizes alike.
+                payload[:-1].decode(self.encoding)
             except UnicodeDecodeError:
                 raise DataError(
                     f"prepared CHAR is not valid {_codec_label(self.encoding)}"
