@@ -90,9 +90,10 @@ class _PreparedScalar:
                 # Keep the slice decode: in the measurements recorded on
                 # PR #1389 (baseline ee91b08, Python 3.11.6, Linux x86_64),
                 # decoding a memoryview was slower than this slice decode
-                # at short, long-ASCII and Hangul sizes alike, while the
-                # single find() scan above was repeatably faster than the
-                # baseline endswith-plus-slice scan.
+                # for short and long-ASCII payloads and only competitive
+                # at very large sizes, while the single find() scan above
+                # was repeatably faster than the baseline
+                # endswith-plus-slice scan in paired alternating blocks.
                 payload[:-1].decode(self.encoding)
             except UnicodeDecodeError:
                 raise DataError(
