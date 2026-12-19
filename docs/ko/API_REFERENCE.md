@@ -1252,6 +1252,7 @@ with conn.cursor() as cur:
 | `commit()` | `async def commit(self) -> None` | 현재 트랜잭션 커밋 |
 | `rollback()` | `async def rollback(self) -> None` | 현재 트랜잭션 롤백 |
 | `close()` | `async def close(self) -> None` | 연결과 추적 중인 커서 종료 |
+| `terminate()` | `def terminate(self) -> None` | await 없이, `CLOSE_DATABASE`도 보내지 않고 즉시 종료. 이벤트 루프가 닫힌 뒤에도 동작 (#1395) |
 | `ping()` | `async def ping(self, reconnect: bool = True) -> bool` | 네이티브 `CHECK_CAS` 헬스 체크 (선택적 재연결) |
 | `get_server_version()` | `async def get_server_version(self) -> str` | 엔진 버전 조회 |
 | `get_last_insert_id()` | `async def get_last_insert_id(self) -> str \| None` | 캐시된 브로커 식별자 문자열 또는 `None` 반환 |

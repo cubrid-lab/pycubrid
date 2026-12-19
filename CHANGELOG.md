@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **Async connections:** `AsyncConnection.terminate()` closes a connection without awaiting,
+  for cleanup code that cannot run `await close()`, such as garbage collection after the
+  connection's event loop has been closed. It does not send `CLOSE_DATABASE`, marks the
+  connection disconnected, invalidates its cursor and schema result handles, works when the
+  owning loop is closed and can be called more than once (#1395).
+
 ## [1.18.1] - 2026-12-08
 
 ### Fixed
