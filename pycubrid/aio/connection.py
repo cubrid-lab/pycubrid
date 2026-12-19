@@ -546,17 +546,23 @@ class AsyncConnection(ConnectionCommonMixin):
         and its cursor and schema result handles are invalidated, as after a
         connection failure; :meth:`connect` can open a new session afterwards.
 
-        It works when the owning event loop is closed, can be called more than
-        once, and does not raise for a closed or half-closed transport. It is
-        not a graceful shutdown (use :meth:`close`) and must not race with an
-        operation running on the same connection.
+        The transport is aborted, as asyncio's ``Transport.abort()`` does:
+        unsent data is discarded and no TLS ``close_notify`` is exchanged, so
+        an unresponsive peer cannot delay it. It works when the owning event
+        loop is closed, can be called more than once, and does not raise for a
+        closed or half-closed transport. It is not a graceful shutdown (use
+        :meth:`close`) and must not race with an operation running on the same
+        connection.
         """
-        writer = self._writer
-        transport = writer.transport if writer is not None else None
+        writer, self._writer, self._reader = self._writer, None, None
         self._connected = False
         self._invalidate_query_handles()
+        self._close_streams_sync()  # clears the session state; streams are detached
+        if writer is None:
+            return
+        transport = writer.transport
         try:
-            self._close_streams_sync()
+            transport.abort()
         except RuntimeError:
             # The loop that owns the transport is closed, so the transport
             # cannot schedule its own shutdown: release the socket directly.

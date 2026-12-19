@@ -79,6 +79,20 @@ def test_terminate_after_the_owning_loop_is_closed(listener: socket.socket) -> N
     _assert_retired(conn, cursor)
 
 
+def test_terminate_aborts_instead_of_a_graceful_close() -> None:
+    # A graceful close would wait for a TLS close_notify from the peer.
+    conn = AsyncConnection("127.0.0.1", 1, "testdb", "dba", "")
+    writer = MagicMock()
+    conn._reader, conn._writer, conn._connected = MagicMock(), writer, True
+
+    conn.terminate()
+
+    writer.transport.abort.assert_called_once_with()
+    writer.close.assert_not_called()
+    assert conn._writer is None
+    assert conn._reader is None
+
+
 def test_terminate_without_a_session() -> None:
     conn = AsyncConnection("127.0.0.1", 1, "testdb", "dba", "")
     conn.terminate()
