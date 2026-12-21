@@ -2963,7 +2963,7 @@ Async counterpart to `Connection` for use with `asyncio`, with a similar surface
 | `commit()` | `async def commit(self) -> None` | Commit current transaction |
 | `rollback()` | `async def rollback(self) -> None` | Roll back current transaction |
 | `close()` | `async def close(self) -> None` | Close connection and tracked cursors |
-| `terminate()` | `def terminate(self) -> None` | Close immediately without awaiting or sending `CLOSE_DATABASE`; works after the event loop is closed (#1395) |
+| `terminate()` | `def terminate(self) -> None` | Close immediately without awaiting or sending `CLOSE_DATABASE`; closes the socket even when the event loop is stopped or closed (#1395) |
 | `ping()` | `async def ping(self, reconnect: bool = True) -> bool` | Native `CHECK_CAS` health check with optional reconnect |
 | `get_server_version()` | `async def get_server_version(self) -> str` | Fetch engine version |
 | `get_last_insert_id()` | `async def get_last_insert_id(self) -> str \| None` | Cached broker identity as a string, or `None` |

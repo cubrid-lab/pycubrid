@@ -548,11 +548,14 @@ class AsyncConnection(ConnectionCommonMixin):
 
         The transport is aborted, as asyncio's ``Transport.abort()`` does:
         unsent data is discarded and no TLS ``close_notify`` is exchanged, so
-        an unresponsive peer cannot delay it. It works when the owning event
-        loop is closed, can be called more than once, and does not raise for a
-        closed or half-closed transport. It is not a graceful shutdown (use
-        :meth:`close`) and must not race with an operation running on the same
-        connection.
+        an unresponsive peer cannot delay it. The socket is closed before
+        ``terminate()`` returns, whether the owning event loop is running,
+        stopped or closed. If that loop never runs again, asyncio still
+        reports the transport object as unclosed (a ``ResourceWarning``) when
+        it is collected; the socket itself is closed. It can be called more
+        than once, and does not raise for a closed or half-closed transport.
+        It is not a graceful shutdown (use :meth:`close`) and must not race
+        with an operation running on the same connection.
         """
         writer, self._writer, self._reader = self._writer, None, None
         self._connected = False
@@ -564,9 +567,12 @@ class AsyncConnection(ConnectionCommonMixin):
         try:
             transport.abort()
         except RuntimeError:
-            # The loop that owns the transport is closed, so the transport
-            # cannot schedule its own shutdown: release the socket directly.
-            _close_transport_socket(transport)
+            pass  # the owning loop is closed and cannot schedule the close
+        # abort() removes the socket from the loop's selector at once, but
+        # closes it only on a later iteration of the owning loop, which may
+        # never come: the loop can be stopped and then closed. Release the
+        # socket now; the scheduled close finds it already closed.
+        _close_transport_socket(transport)
 
     async def commit(self) -> None:
         """Commit the current transaction."""

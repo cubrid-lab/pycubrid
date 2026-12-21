@@ -12,8 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   for cleanup code that cannot run `await close()`, such as garbage collection after the
   connection's event loop has been closed. It aborts the transport (unsent data is discarded and
   no TLS `close_notify` is exchanged), does not send `CLOSE_DATABASE`, marks the
-  connection disconnected, invalidates its cursor and schema result handles, works when the
-  owning loop is closed and can be called more than once (#1395).
+  connection disconnected, invalidates its cursor and schema result handles, closes the socket
+  before it returns, also when the owning loop is stopped or closed, and can be called more than
+  once (#1395).
 
 ## [1.18.1] - 2026-12-08
 

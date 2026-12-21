@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import socket
 import types
+import warnings
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock
@@ -46,6 +48,25 @@ def _assert_retired(conn: AsyncConnection, cursor: MagicMock) -> None:
     assert conn._schema_results == {}
 
 
+def _collect_unfinished_transport() -> None:
+    """Collect a transport whose loop never ran the close it scheduled.
+
+    Its socket is already closed, but asyncio still reports the transport as
+    unclosed when it is collected. Collect it here, so that the
+    ``ResourceWarning`` is not raised during a later test, and check that it
+    is the only warning.
+    """
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        gc.collect()
+    others = [
+        str(w.message)
+        for w in caught
+        if not (issubclass(w.category, ResourceWarning) and "unclosed transport" in str(w.message))
+    ]
+    assert not others, others
+
+
 def test_terminate_is_not_a_coroutine_function() -> None:
     assert not asyncio.iscoroutinefunction(AsyncConnection.terminate)
 
@@ -55,8 +76,8 @@ def test_terminate_on_a_running_loop(listener: socket.socket) -> None:
         conn, raw, cursor = await _open(listener)
         conn.terminate()
         _assert_retired(conn, cursor)
-        await asyncio.sleep(0)  # the transport finishes closing on the loop
-        assert raw.fileno() == -1
+        assert raw.fileno() == -1  # closed before terminate() returns
+        await asyncio.sleep(0)  # the close abort() scheduled runs on the loop
         conn.terminate()  # a second call is a no-op
         _assert_retired(conn, cursor)
 
@@ -77,6 +98,45 @@ def test_terminate_after_the_owning_loop_is_closed(listener: socket.socket) -> N
     assert raw.fileno() == -1
     conn.terminate()
     _assert_retired(conn, cursor)
+    del conn, cursor
+    _collect_unfinished_transport()
+
+
+def test_terminate_on_a_stopped_loop_that_is_closed_next(listener: socket.socket) -> None:
+    # The loop is stopped but open, so abort() can schedule its close but it
+    # never runs: loop.close() follows with no further iteration.
+    loop = asyncio.new_event_loop()
+    try:
+        conn, raw, cursor = loop.run_until_complete(_open(listener))
+        fd = raw.fileno()
+
+        conn.terminate()
+
+        _assert_retired(conn, cursor)
+        assert raw.fileno() == -1
+        assert fd not in loop._selector.get_map()  # type: ignore[attr-defined]
+    finally:
+        loop.close()
+    del conn, cursor
+    _collect_unfinished_transport()
+
+
+def test_terminate_on_a_stopped_loop_that_runs_again(listener: socket.socket) -> None:
+    loop = asyncio.new_event_loop()
+    try:
+        conn, raw, cursor = loop.run_until_complete(_open(listener))
+        fd = raw.fileno()
+
+        conn.terminate()
+        # The loop is reused: the close it scheduled finds the socket closed,
+        # and the descriptor is not registered with its selector.
+        loop.run_until_complete(asyncio.sleep(0))
+
+        _assert_retired(conn, cursor)
+        assert raw.fileno() == -1
+        assert fd not in loop._selector.get_map()  # type: ignore[attr-defined]
+    finally:
+        loop.close()
 
 
 def test_terminate_aborts_instead_of_a_graceful_close() -> None:
