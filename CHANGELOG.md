@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Documentation
+
+- Contributor setup now recommends the locked `uv sync` path with the
+  CI-pinned uv 0.12.17 in CONTRIBUTING.md, AGENTS.md and docs/DEVELOPMENT.md
+  (including Korean translations), with the existing pip and `make install`
+  setup kept as a fallback. Runtime code, dependency ranges, lock contents
+  and public installation instructions are unchanged (#1387).
+
 ## [1.18.1] - 2026-12-08
 
 ### Fixed
