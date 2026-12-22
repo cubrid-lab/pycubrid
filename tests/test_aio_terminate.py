@@ -48,6 +48,17 @@ def _assert_retired(conn: AsyncConnection, cursor: MagicMock) -> None:
     assert conn._schema_results == {}
 
 
+def _assert_not_registered(loop: asyncio.AbstractEventLoop, fd: int) -> None:
+    """Check that the loop's selector no longer watches ``fd``.
+
+    Only a selector event loop has one: the proactor loop, the Windows
+    default, waits on overlapped I/O instead and has nothing to check.
+    """
+    selector = getattr(loop, "_selector", None)
+    if selector is not None:
+        assert fd not in selector.get_map()
+
+
 def _collect_unfinished_transport() -> None:
     """Collect a transport whose loop never ran the close it scheduled.
 
@@ -114,7 +125,7 @@ def test_terminate_on_a_stopped_loop_that_is_closed_next(listener: socket.socket
 
         _assert_retired(conn, cursor)
         assert raw.fileno() == -1
-        assert fd not in loop._selector.get_map()  # type: ignore[attr-defined]
+        _assert_not_registered(loop, fd)
     finally:
         loop.close()
     del conn, cursor
@@ -123,18 +134,21 @@ def test_terminate_on_a_stopped_loop_that_is_closed_next(listener: socket.socket
 
 def test_terminate_on_a_stopped_loop_that_runs_again(listener: socket.socket) -> None:
     loop = asyncio.new_event_loop()
+    errors: list[dict[str, Any]] = []
+    loop.set_exception_handler(lambda _loop, context: errors.append(context))
     try:
         conn, raw, cursor = loop.run_until_complete(_open(listener))
         fd = raw.fileno()
 
         conn.terminate()
-        # The loop is reused: the close it scheduled finds the socket closed,
-        # and the descriptor is not registered with its selector.
+        # The loop is reused: the close it scheduled finds the socket closed
+        # and runs without error, and the descriptor is not registered.
         loop.run_until_complete(asyncio.sleep(0))
 
         _assert_retired(conn, cursor)
         assert raw.fileno() == -1
-        assert fd not in loop._selector.get_map()  # type: ignore[attr-defined]
+        _assert_not_registered(loop, fd)
+        assert errors == []
     finally:
         loop.close()
 
