@@ -548,12 +548,18 @@ class AsyncConnection(ConnectionCommonMixin):
 
         The transport is aborted, as asyncio's ``Transport.abort()`` does:
         unsent data is discarded and no TLS ``close_notify`` is exchanged, so
-        an unresponsive peer cannot delay it. The socket is closed before
-        ``terminate()`` returns, whether the owning event loop is running,
-        stopped or closed. If that loop never runs again, asyncio still
-        reports the transport object as unclosed (a ``ResourceWarning``) when
-        it is collected; the socket itself is closed. It can be called more
-        than once, and does not raise for a closed or half-closed transport.
+        an unresponsive peer cannot delay it. With asyncio's own event loops,
+        whose TCP and TLS transports expose their socket, the socket is closed
+        before ``terminate()`` returns, whether the owning loop is running,
+        stopped or closed. An error from that close is not raised: the
+        descriptor is released even then. If that loop never runs again,
+        asyncio still reports the transport object as unclosed (a
+        ``ResourceWarning``) when it is collected; the socket itself is
+        closed. A transport that exposes no socket, as one of another event
+        loop implementation may not, is only aborted: its socket closes when
+        its loop runs the close, and may stay open if the loop is closed first.
+        It can be called more than once, and does not raise for a closed or
+        half-closed transport.
         It is not a graceful shutdown (use :meth:`close`) and must not race
         with an operation running on the same connection.
         """
@@ -1454,7 +1460,12 @@ class AsyncConnection(ConnectionCommonMixin):
 
 
 def _close_transport_socket(transport: asyncio.BaseTransport | None) -> None:
-    """Close the socket under ``transport`` without its event loop (#1395)."""
+    """Close the socket under ``transport`` without its event loop (#1395).
+
+    A transport that exposes no ``socket.socket`` is left to its loop. A
+    failed close is only logged: ``socket.close()`` releases the descriptor
+    before it reports the error.
+    """
     if transport is None:
         return
     raw = transport.get_extra_info("socket")

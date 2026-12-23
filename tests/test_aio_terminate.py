@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import os
 import socket
 import types
 import warnings
@@ -167,6 +168,21 @@ def test_terminate_aborts_instead_of_a_graceful_close() -> None:
     assert conn._reader is None
 
 
+def test_terminate_with_a_transport_that_exposes_no_socket() -> None:
+    # Such a transport is only aborted: its loop closes the socket.
+    conn = AsyncConnection("127.0.0.1", 1, "testdb", "dba", "")
+    writer = MagicMock()
+    writer.transport.get_extra_info.return_value = None
+    conn._reader, conn._writer, conn._connected = MagicMock(), writer, True
+
+    conn.terminate()
+
+    writer.transport.abort.assert_called_once_with()
+    writer.transport.get_extra_info.assert_called_once_with("socket")
+    assert conn._connected is False
+    assert conn._writer is None
+
+
 def test_terminate_without_a_session() -> None:
     conn = AsyncConnection("127.0.0.1", 1, "testdb", "dba", "")
     conn.terminate()
@@ -203,3 +219,14 @@ def test_close_transport_socket_suppresses_os_errors() -> None:
     _close_transport_socket(transport)
 
     sock.close.assert_called_once_with()
+
+
+def test_close_transport_socket_releases_the_descriptor_when_close_fails() -> None:
+    sock = socket.socket()
+    os.close(sock.fileno())  # the close in the helper now fails with EBADF
+    transport = MagicMock()
+    transport.get_extra_info.return_value = asyncio.trsock.TransportSocket(sock)
+
+    _close_transport_socket(transport)  # logged, not raised
+
+    assert sock.fileno() == -1
