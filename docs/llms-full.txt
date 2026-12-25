@@ -2963,6 +2963,7 @@ Async counterpart to `Connection` for use with `asyncio`, with a similar surface
 | `commit()` | `async def commit(self) -> None` | Commit current transaction |
 | `rollback()` | `async def rollback(self) -> None` | Roll back current transaction |
 | `close()` | `async def close(self) -> None` | Close connection and tracked cursors |
+| `terminate()` | `def terminate(self) -> None` | Close immediately without awaiting or sending `CLOSE_DATABASE`; with asyncio's own event loops, closes the socket before returning even when the loop is stopped or closed (#1395) |
 | `ping()` | `async def ping(self, reconnect: bool = True) -> bool` | Native `CHECK_CAS` health check with optional reconnect |
 | `get_server_version()` | `async def get_server_version(self) -> str` | Fetch engine version |
 | `get_last_insert_id()` | `async def get_last_insert_id(self) -> str \| None` | Cached broker identity as a string, or `None` |
@@ -12290,6 +12291,8 @@ examples`)를 공유하므로 Markdown을 다시 포맷하지 않습니다. stri
 
 ## PR 지침
 
+이 저장소는 CUBRID Lab [PR 리뷰 표준](https://github.com/cubrid-lab/.github/blob/main/docs/PR_REVIEW_STANDARD.md)을 따릅니다. 병합 전에 자동 리뷰 결과(CodeRabbit, Greptile, 사용하는 경우 CodeQL)를 확인하고, 늦게 달린 코멘트를 포함해 모든 리뷰 코멘트에 답글을 남깁니다. 라이브러리 코드, 공개 API, CI·배포 워크플로, 릴리스 노트 변경에는 변경을 작성하지 않은 에이전트나 사람의 독립 리뷰가 추가로 필요하며, 작성자는 자신의 PR을 승인하지 않습니다. 이 가이드의 다른 규칙이 이보다 덜 요구하면 표준을 따릅니다.
+
 1. 변경을 한 가지 목적에 집중하고 PR 설명에 동기를 적으세요.
 2. 동작 변경에 맞는 테스트를 추가하거나 갱신하세요.
 3. 가능하면 오프라인 `make test`를 실행하고, 전체 검증에는 `make verify`(`make check`, `make test`, 이어서
@@ -12731,7 +12734,7 @@ implementation; see the fallback restrictions below.
 | `datetime.date` (and subclasses) | `DATE'YYYY-MM-DD'` — year zero-padded to 4 digits | `_cursor_common.format_parameter` | `tests/test_param_security.py:116-118`, `::TestTemporalSubclassRendering` |
 | `datetime.time` (and subclasses) | `TIME'HH:MM:SS'` — microseconds and `tzinfo` dropped | `_cursor_common.format_parameter` | `tests/test_param_security.py:120-122`, `::TestTemporalSubclassRendering` |
 | `pycubrid.types.Set` / `Multiset` / `Sequence` | `SET{e1, e2, ...}` / `MULTISET{...}` / `SEQUENCE{...}` (each keyword renders as `KEYWORD{}` when empty, e.g. `SET{}`); each element rendered by the rows of this table with the connection's escape mode. Nested typed collections raise `ProgrammingError` (current message: `"nested collection parameters are not supported"`); plain containers as elements are rejected as below. See [Typed collection parameters](#typed-collection-parameters) | `_cursor_common.py` `format_parameter` typed-collection branch | `tests/test_typed_collections.py`; `tests/test_replay_parity.py::typed_collection_parameters`, `::executemany_typed_collection_parameters`, `::typed_collection_backslash_escape_processing`; `tests/test_integration_collections.py::TestTypedCollectionParameters` |
-| anything else, including objects that only claim a supported type through `__class__` | `ProgrammingError` (current message: `"unsupported parameter type"`) | `_cursor_common.format_parameter` | `tests/test_param_security.py:128-130`, `::TestClassSpoofing`; `tests/test_cursor.py:233-235` |
+| anything else, including objects that only claim a supported type through `__class__` | `ProgrammingError` (current message: `"unsupported parameter type: <type name>"`) | `_cursor_common.format_parameter` | `tests/test_param_security.py:128-130`, `::TestClassSpoofing`; `tests/test_cursor.py:233-235` |
 
 Integers are converted directly to decimal strings without conversion to `float`,
 including values such as `10**1000` and `-(10**1000)` that exceed the float range.
@@ -12823,10 +12826,17 @@ through methods the subclass can override (#528):
   error above, and an offset of `None` still renders a naive `DATETIME` without
   reading the key. `BaseException` interruptions propagate.
 
+Generic unsupported-parameter errors include the actual Python type name,
+for example `unsupported parameter type: UUID` or
+`unsupported prepared parameter type: UUID`. They do not include SQL or
+parameter values, and building the diagnostic does not call `str()` or
+`repr()` on the value. Supported types and specialized collection and temporal
+diagnostics are unchanged.
+
 Dispatch uses `type(value)`, not `isinstance()`, which also trusts an
 overridden `__class__`. An object that only claims to be one of the supported
 types through `__class__` (for example a transparent proxy) raises
-`ProgrammingError("unsupported parameter type")`; unwrap it before binding.
+`ProgrammingError("unsupported parameter type: <type name>")`; unwrap it before binding.
 `escape_string()` likewise raises `ProgrammingError` for a non-`str` argument.
 
 Plain values render exactly as before, except the year padding.
@@ -12928,7 +12938,7 @@ cur.execute("SELECT id FROM t WHERE tags SUBSETEQ ?", (Set([1, 2, 3, 4]),))
 
 ### Explicitly unsupported as a bound value
 
-- `datetime.timedelta` — no branch; raises `ProgrammingError("unsupported parameter type")`.
+- `datetime.timedelta` — no branch; raises `ProgrammingError("unsupported parameter type: timedelta")`.
 - `pycubrid.Lob` — `Lob` instances are not converted to SQL literals. Insert
   raw `bytes` for `BLOB`/`BIT`-typed columns; for large object workflows use
   `Connection.create_lob()` plus the LOB write API
@@ -12941,7 +12951,7 @@ cur.execute("SELECT id FROM t WHERE tags SUBSETEQ ?", (Set([1, 2, 3, 4]),))
   [typed collection parameter](#typed-collection-parameters); the message also
   says so.
 - Arbitrary Python objects — raises
-  `ProgrammingError("unsupported parameter type")`.
+  `ProgrammingError("unsupported parameter type: <type name>")`.
 
 ### Prepared host-variable mapping
 
@@ -13241,7 +13251,7 @@ them implicitly.
   text yourself (e.g.,
   `f"... WHERE id IN ({','.join('?' * len(ids))})"` with `params=tuple(ids)`).
 - **Exception messages.** The exact text of `ProgrammingError` messages
-  ("unsupported parameter type", "wrong number of parameters", "string
+  ("unsupported parameter type: <type name>", "wrong number of parameters", "string
   parameter contains null byte", "nan and inf are not supported by CUBRID",
   "parameters must be a sequence") is not part of the contract. The
   **exception class** is; the **message text** may be refined.

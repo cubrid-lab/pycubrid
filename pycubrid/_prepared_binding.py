@@ -32,6 +32,7 @@ from ._cursor_common import (
     _check_temporal_subclass,
     _checked_decimal,
     _format_tz,
+    _parameter_type_name,
 )
 from .constants import CUBRIDDataType
 from .exceptions import DataError, InterfaceError, NotSupportedError, ProgrammingError
@@ -211,7 +212,7 @@ def _encode_prepared_scalar(value: Any, encoding: str = "utf-8") -> _PreparedSca
             CUBRIDDataType.TIME,
             _TEMPORAL.pack(0, 0, 0, _TIME_HOUR(value), _TIME_MINUTE(value), _TIME_SECOND(value), 0),
         )
-    raise ProgrammingError("unsupported prepared parameter type")
+    raise ProgrammingError(f"unsupported prepared parameter type: {_parameter_type_name(cls)}")
 
 
 _COLLECTION_TYPE_CODES = frozenset(

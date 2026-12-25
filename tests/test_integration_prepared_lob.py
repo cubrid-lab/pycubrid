@@ -54,12 +54,15 @@ def _sql(conn: Connection, sql: str, params: Any = None) -> None:
 
 
 @pytest.fixture
-def table(observer: Connection) -> Generator[str, None, None]:
+def table(conn: Connection, observer: Connection) -> Generator[str, None, None]:
     name = table_name("p441")
     _sql(observer, f"CREATE TABLE {name} (id INT, b BLOB, c CLOB)")
     try:
         yield name
     finally:
+        # A test that failed before its commit leaves a transaction open on ``conn``, whose locks
+        # would block the drop. Closing ``conn`` ends it, also when a rollback cannot run.
+        conn.close()
         _sql(observer, f"DROP TABLE IF EXISTS {name}")
 
 

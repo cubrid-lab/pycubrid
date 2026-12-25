@@ -6,9 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **Async connections:** `AsyncConnection.terminate()` closes a connection without awaiting,
+  for cleanup code that cannot run `await close()`, such as garbage collection after the
+  connection's event loop has been closed. It aborts the transport (unsent data is discarded and
+  no TLS `close_notify` is exchanged), does not send `CLOSE_DATABASE`, marks the
+  connection disconnected, invalidates its cursor and schema result handles, and can be called
+  more than once. With asyncio's own event loops it closes the socket before it returns, also
+  when the owning loop is stopped or closed; a transport that exposes no socket closes it when its
+  loop next runs (#1395).
+
 ### Removed
 
 - **The unused FC3 and FC4 packets (#1130)** — `ExecutePacket`, `GetDbParameterPacket` and `PacketWriter.add_cache_time()` had no production caller once Compat was gone, so they left `pycubrid.protocol` and `pycubrid.packet`. Neither module is public, and `executemany(..., prepared=True)` keeps its wire behavior.
+
+## [1.18.1] - 2026-12-08
+
+### Fixed
+
+- Unsupported parameter errors now identify the rejected Python type in literal
+  and prepared binding, without including SQL or parameter values. The exception
+  class and accepted parameter types are unchanged (#1378, #1379).
 
 ## [1.18.0] - 2026-12-05
 
