@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import gc
-import os
 import socket
 import types
 import warnings
@@ -223,7 +222,7 @@ def test_close_transport_socket_suppresses_os_errors() -> None:
 
 def test_close_transport_socket_releases_the_descriptor_when_close_fails() -> None:
     sock = socket.socket()
-    os.close(sock.fileno())  # the close in the helper now fails with EBADF
+    socket.close(sock.fileno())  # the close in the helper now fails with EBADF
     transport = MagicMock()
     transport.get_extra_info.return_value = asyncio.trsock.TransportSocket(sock)
 
