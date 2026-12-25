@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import socket
 import ssl as ssl_module
 import struct
 import time
@@ -534,6 +535,50 @@ class AsyncConnection(ConnectionCommonMixin):
                         _timing.record_close(time.perf_counter_ns() - _start)
         finally:
             self._implicit_reconnect_suspended -= 1
+
+    def terminate(self) -> None:
+        """Close the connection immediately, without awaiting anything (#1395).
+
+        For cleanup code that cannot await :meth:`close`, such as garbage
+        collection after the event loop that owns the connection has stopped.
+        ``CLOSE_DATABASE`` is not sent: the server releases the session's
+        handles when the session ends. The connection is marked disconnected
+        and its cursor and schema result handles are invalidated, as after a
+        connection failure; :meth:`connect` can open a new session afterwards.
+
+        The transport is aborted, as asyncio's ``Transport.abort()`` does:
+        unsent data is discarded and no TLS ``close_notify`` is exchanged, so
+        an unresponsive peer cannot delay it. With asyncio's own event loops,
+        whose TCP and TLS transports expose their socket, the socket is closed
+        before ``terminate()`` returns, whether the owning loop is running,
+        stopped or closed. An error from that close is not raised: the
+        descriptor is released even then. If that loop never runs again,
+        asyncio still reports the transport object as unclosed (a
+        ``ResourceWarning``) when it is collected; the socket itself is
+        closed. A transport that exposes no socket, as one of another event
+        loop implementation may not, is only aborted: its socket closes when
+        its loop runs the close, and may stay open if the loop is closed first.
+        It can be called more than once, and does not raise for a closed or
+        half-closed transport.
+        It is not a graceful shutdown (use :meth:`close`) and must not race
+        with an operation running on the same connection.
+        """
+        writer, self._writer, self._reader = self._writer, None, None
+        self._connected = False
+        self._invalidate_query_handles()
+        self._close_streams_sync()  # clears the session state; streams are detached
+        if writer is None:
+            return
+        transport = writer.transport
+        try:
+            transport.abort()
+        except RuntimeError:
+            pass  # the owning loop is closed and cannot schedule the close
+        # abort() removes the socket from the loop's selector at once, but
+        # closes it only on a later iteration of the owning loop, which may
+        # never come: the loop can be stopped and then closed. Release the
+        # socket now; the scheduled close finds it already closed.
+        _close_transport_socket(transport)
 
     async def commit(self) -> None:
         """Commit the current transaction."""
@@ -1412,3 +1457,23 @@ class AsyncConnection(ConnectionCommonMixin):
             await writer.wait_closed()
         except OSError:
             pass
+
+
+def _close_transport_socket(transport: asyncio.BaseTransport | None) -> None:
+    """Close the socket under ``transport`` without its event loop (#1395).
+
+    A transport that exposes no ``socket.socket`` is left to its loop. A
+    failed close is only logged: ``socket.close()`` releases the descriptor
+    before it reports the error.
+    """
+    if transport is None:
+        return
+    raw = transport.get_extra_info("socket")
+    # asyncio exposes the socket wrapped in ``asyncio.trsock.TransportSocket``,
+    # which has no ``close()``; for TLS this is the underlying TCP socket.
+    raw = getattr(raw, "_sock", raw)
+    if isinstance(raw, socket.socket):
+        try:
+            raw.close()
+        except OSError:
+            _LOGGER.debug("Socket close failed while terminating", exc_info=True)

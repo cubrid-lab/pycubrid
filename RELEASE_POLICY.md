@@ -525,6 +525,17 @@ Code without a corresponding documentation update is considered incomplete.
 Backward-compatible bug fixes ship in a **PATCH** release (§2). Recorded here so
 the documented release contract stays complete alongside `CHANGELOG.md`:
 
+- **`AsyncConnection.terminate()` (#1395)** — MINOR / additive. A new
+  synchronous method closes an async connection without awaiting, for cleanup
+  that cannot await `close()`. It does not send `CLOSE_DATABASE`, aborts the
+  transport without a TLS `close_notify`, closes the socket before it returns
+  with asyncio's own event loops (a transport that exposes no socket is left
+  to its loop), whether that loop is running, stopped or closed, and invalidates
+  the connection's cursor and schema result handles. It is not a graceful
+  shutdown and must not race with an operation on the same connection. The
+  public API baseline gains one method; `close()` and other behavior are
+  unchanged.
+
 - **Unsupported parameter type diagnostics (#1378)** — PATCH / error-message
   correction. Generic literal and prepared binding errors identify the actual
   Python type without including SQL or parameter values. `ProgrammingError`,
