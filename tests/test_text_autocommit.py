@@ -366,13 +366,18 @@ def test_nothing_commits_a_text_after_a_refused_commit_or_rollback(
         assert len([r.sql for r in broker.requests if r.sql]) == 1
 
 
-def test_a_context_does_not_commit_when_its_rollback_is_cancelled_before_it_is_sent() -> None:
+@pytest.mark.parametrize("context", [True, False], ids=["context", "rollback"])
+def test_nothing_commits_when_a_rollback_is_cancelled_before_it_is_sent(context: bool) -> None:
     with _broker() as broker:
         d = _Driver(True, broker.port, True)
 
         async def leave() -> None:
             async with d.conn._lock:  # another task uses the connection
-                task = asyncio.create_task(d.conn.__aexit__(ValueError, ValueError("body"), None))
+                task = asyncio.create_task(
+                    d.conn.__aexit__(ValueError, ValueError("body"), None)
+                    if context
+                    else d.conn.rollback()
+                )
                 await asyncio.sleep(0)
                 task.cancel()
                 await asyncio.sleep(0)
@@ -388,7 +393,8 @@ def test_a_context_does_not_commit_when_its_rollback_is_cancelled_before_it_is_s
         assert broker.requests[-1].function == "CON_CLOSE"
 
 
-def test_a_context_does_not_commit_when_its_rollback_is_interrupted_before_it_is_sent() -> None:
+@pytest.mark.parametrize("context", [True, False], ids=["context", "rollback"])
+def test_nothing_commits_when_a_rollback_is_interrupted_before_it_is_sent(context: bool) -> None:
     with _broker() as broker:
         d = _Driver(False, broker.port, True)
         lock = MagicMock(wraps=d.conn._session_lock)
@@ -398,7 +404,10 @@ def test_a_context_does_not_commit_when_its_rollback_is_interrupted_before_it_is
             d.execute(d.cursor(), _SELECT_FIRST)
             d.conn._session_lock = lock
             with pytest.raises(KeyboardInterrupt):
-                d.conn.__exit__(ValueError, ValueError("body"), None)
+                if context:
+                    d.conn.__exit__(ValueError, ValueError("body"), None)
+                else:
+                    d.conn.rollback()
         finally:
             d.teardown()
         assert _ends(broker) == []

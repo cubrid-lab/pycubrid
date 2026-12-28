@@ -444,10 +444,15 @@ class Connection(ConnectionCommonMixin):
 
     def rollback(self) -> None:
         """Roll back the current transaction."""
-        self._ensure_connected()
-        _LOGGER.debug("rollback")
-        with self._session_lock:
-            self._end_transaction_or_drop_locked(RollbackPacket())
+        try:
+            self._ensure_connected()
+            _LOGGER.debug("rollback")
+            with self._session_lock:
+                self._end_transaction_or_drop_locked(RollbackPacket())
+        except BaseException:
+            # Interrupted before it was sent: close() must not commit the work.
+            self._text_uncommitted = False
+            raise
 
     def _close_open_query_handles(self) -> None:
         """Send CLOSE_REQ for query handles still held by tracked cursors (#485).

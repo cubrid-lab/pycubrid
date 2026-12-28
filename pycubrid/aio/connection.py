@@ -601,10 +601,15 @@ class AsyncConnection(ConnectionCommonMixin):
 
     async def rollback(self) -> None:
         """Roll back the current transaction."""
-        await self._wait_for_setup_if_needed()
-        async with self._lock:
-            self._ensure_connected()
-            await self._end_transaction_or_drop_locked(RollbackPacket())
+        try:
+            await self._wait_for_setup_if_needed()
+            async with self._lock:
+                self._ensure_connected()
+                await self._end_transaction_or_drop_locked(RollbackPacket())
+        except BaseException:
+            # Interrupted before it was sent: close() must not commit the work.
+            self._text_uncommitted = False
+            raise
 
     async def _close_open_query_handles_locked(self) -> None:
         """Async counterpart of ``Connection._close_open_query_handles`` (#485)."""
