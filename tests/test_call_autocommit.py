@@ -17,7 +17,7 @@ import pycubrid.aio
 
 from pycubrid.constants import CUBRIDDataType as T
 from pycubrid.constants import CUBRIDStatementType
-from pycubrid.exceptions import DatabaseError, DataError, OperationalError
+from pycubrid.exceptions import DatabaseError, DataError, InterfaceError, OperationalError
 
 from .helpers.cas_reply import Column, ResultSet, int_, json_
 from .helpers.replay_broker import (
@@ -209,5 +209,35 @@ def test_a_lost_fetch_reply_raises_and_never_runs_the_call_again(asynchronous: b
             with pytest.raises(OperationalError):
                 d.execute(d.cursor(), _CALL)
             assert [r.sql for r in broker.requests].count(_CALL) == 1
+        finally:
+            d.teardown()
+
+
+@ASYNC
+@CALLS
+@pytest.mark.parametrize("pooling", [True, False], ids=["pooling", "no_pooling"])
+def test_a_call_that_the_server_committed_is_not_fetched(
+    asynchronous: bool, statement_type: int, pooling: bool
+) -> None:
+    """``CALL ...; INSERT ...`` is committed as one, and its reply is OUT_TRAN."""
+    sql = f"{_CALL}; INSERT INTO t VALUES (1)"
+    rs = replace(_VALUE, statement_type=statement_type)
+
+    def script(request: Request, session: Session) -> Reply | None:
+        if request.function == "PREPARE_AND_EXECUTE" and request.sql == sql:
+            session.status = OUT_TRAN
+            return Reply(with_status(execute_body(rs, handle=1, inline=0), OUT_TRAN))
+        if request.function == "FETCH":  # CAS closed the result with the commit
+            return Reply(error_body(OUT_TRAN, -1012, "closed"))
+        return None
+
+    with run_replay_broker(script, statement_pooling=int(pooling)) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, sql)
+            assert broker.requests[-1].sql == sql
+            with pytest.raises(DatabaseError if pooling else InterfaceError):
+                d.run(cursor.fetchone())
         finally:
             d.teardown()

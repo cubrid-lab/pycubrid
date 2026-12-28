@@ -708,7 +708,9 @@ class ConnectionCommonMixin:
         """Return the FETCH that lets the CAS commit an autocommitted CALL, if any.
 
         The CAS commits a CALL or EVALUATE only when its value has been sent, and
-        it sends the value only in reply to a FETCH. An exception of the caller's
+        it sends the value only in reply to a FETCH. In a text of several statements
+        it can have committed already, and a FETCH would then fail with -1012 for
+        work that is kept, so none is sent. An exception of the caller's
         ``json_deserializer`` is added to ``failures`` instead of being raised:
         the CALL has run by then, so ``execute()`` must not look failed.
         """
@@ -716,6 +718,7 @@ class ConnectionCommonMixin:
             isinstance(packet, PrepareAndExecutePacket)
             and packet.auto_commit
             and packet.statement_type in CALL_STATEMENT_TYPES
+            and self._transaction_is_open()
             and len(packet.rows) < packet.total_tuple_count
         ):
             return None

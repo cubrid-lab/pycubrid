@@ -123,3 +123,29 @@ async def test_the_work_of_a_call_is_kept_only_when_it_is_committed(
         if found:
             cursor_.execute("DROP USER %s" % user)
     assert found == (1 if autocommit else 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "call", ["EVALUATE 1", "CALL find_user('dba') ON CLASS db_user"], ids=["evaluate", "call"]
+)
+async def test_a_batch_that_the_server_committed_does_not_raise(
+    adapter: ParityAdapter, call: str
+) -> None:
+    """The INSERT commits the text, and that closes the value before its FETCH."""
+    table = "pycubrid_%s" % uuid.uuid4().hex[:12]
+    with pycubrid.connect(**connect_kwargs(), autocommit=True) as observer:
+        cursor_ = observer.cursor()
+        cursor_.execute("CREATE TABLE %s (a INT)" % table)
+        try:
+            connection = await adapter.connect()
+            try:
+                await adapter.set_autocommit(connection, True)
+                cursor = adapter.cursor(connection)
+                await adapter.execute(cursor, "%s; INSERT INTO %s VALUES (1)" % (call, table))
+            finally:
+                await adapter.close_connection(connection)
+            cursor_.execute("SELECT a FROM %s" % table)
+            assert cursor_.fetchall() == [(1,)]
+        finally:
+            cursor_.execute("DROP TABLE %s" % table)
