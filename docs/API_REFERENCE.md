@@ -1125,6 +1125,28 @@ to its `"OID:@page|slot|volume"` string, SQL `NULL` to `None`); before #542
 these values came back as raw `bytes`. `description` reports the column type as
 `NULL` (`0`) because the broker announces no type for it.
 
+With autocommit on, `callproc()` and `execute("CALL ...")` return after the work
+of the call is committed, also when nobody fetches the value. The driver reads
+the value right after the statement, which costs one more round trip. If the
+server still reports an open transaction after that, the driver commits it. If
+the server refuses that commit, the call raises. If the transaction is still open
+after the refusal, the connection is closed too.
+
+The commit ends results that other cursors on the connection have not fetched
+completely. Their next `FETCH` raises `DatabaseError` with errno `-1012`, or
+`InterfaceError` if the driver already knows that the result is gone.
+
+In a text of several statements this holds only when the `CALL` or `EVALUATE`
+comes first. If a later statement of the text already committed the work, for
+example in `CALL ...; INSERT ...`, the value is not available, and fetching it
+raises the same errors. A `ROLLBACK` in the text, also one to a savepoint, makes
+the value unavailable too, and the driver commits the work that it did not undo.
+With autocommit off, do not fetch after such a text: the server can send a row of
+a later statement as the value.
+In a text such as `INSERT ...; CALL ...` the server
+leaves the work of both statements uncommitted: call `commit()` after it, or
+send the `CALL` on its own.
+
 ```python
 cur.callproc("my_procedure", [1, "hello"])
 cur.callproc("my_function")

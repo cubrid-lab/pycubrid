@@ -1131,6 +1131,9 @@ class PrepareAndExecutePacket(_CasPacket):
         self.deferred_close_handles: tuple[int, ...] = ()
         # Set by the transport when this reply's transaction freed its ID (#584).
         self._query_handle_retired = False
+        # Why the value of an autocommitted CALL, which the connection fetches
+        # with the statement, could not be decoded. The caller's fetch raises it.
+        self.value_error: Exception | None = None
 
         self.response_code: int = 0
         self.query_handle: int = 0

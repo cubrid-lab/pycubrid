@@ -79,7 +79,7 @@ class AsyncCursor(_AsyncCursorBase):
         self._row_index: int = 0
         self._fetched_count: int = 0  # total rows fetched from server (absolute position)
         # DataError raised by a fetch page of the current result set (#507).
-        self._page_error: DataError | None = None
+        self._page_error: Exception | None = None
         self._statement_type: int = 0
         self._total_tuple_count: int = 0
         self._lastrowid: int | None = None
@@ -249,7 +249,7 @@ class AsyncCursor(_AsyncCursorBase):
         self._rows = list(packet.rows)
         self._row_index = 0
         self._fetched_count = len(packet.rows)
-        self._page_error = None
+        self._page_error = packet.value_error
         self._lastrowid = None
 
         if packet.statement_type == CUBRIDStatementType.SELECT:
