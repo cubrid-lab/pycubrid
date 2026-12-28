@@ -287,6 +287,8 @@ class AsyncConnection(ConnectionCommonMixin):
             self._connected = True
             self._mark_cas_reply_verified()
             self._physical_generation += 1
+            # Lost with the previous session: rollback() must not drop this one for it.
+            self._text_uncommitted = False
         except TimeoutError as exc:
             raise OperationalError("read timeout during connect handshake") from exc
         except (OSError, ValueError, struct.error, IndexError, UnicodeDecodeError) as exc:
@@ -598,11 +600,21 @@ class AsyncConnection(ConnectionCommonMixin):
             await self._end_transaction_locked(CommitPacket())
 
     async def rollback(self) -> None:
-        """Roll back the current transaction."""
+        """Roll back the current transaction.
+
+        With autocommit on, a text of several statements can still wait for its
+        COMMIT. If the server does not undo it here, the connection is closed:
+        the next statement or ``close()`` would otherwise commit it.
+        """
         await self._wait_for_setup_if_needed()
         async with self._lock:
             self._ensure_connected()
-            await self._end_transaction_locked(RollbackPacket())
+            try:
+                await self._end_transaction_locked(RollbackPacket())
+            except BaseException:
+                if self._text_uncommitted:
+                    self._drop_connection()
+                raise
 
     async def _close_open_query_handles_locked(self) -> None:
         """Async counterpart of ``Connection._close_open_query_handles`` (#485)."""

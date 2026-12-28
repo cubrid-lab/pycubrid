@@ -168,6 +168,7 @@ class Cursor(_CursorBase):
         if self._closed:
             return
         _LOGGER.debug("cursor.close (handle=%s)", self._query_handle)
+        was_connected = self._connection._connected
         try:
             handle = self._query_handle
             if handle is not None:
@@ -175,7 +176,10 @@ class Cursor(_CursorBase):
                 if not self._connection._defer_close(handle, self._handle_generation):
                     self._connection._send_and_receive(CloseQueryPacket(handle))
         except (InterfaceError, OperationalError, OSError):
-            pass
+            # A connection lost by this CLOSE_REQ also loses a text that waits for its COMMIT.
+            lost = was_connected and not self._connection._connected
+            if lost and self._connection._text_uncommitted:
+                raise
         finally:
             self._query_handle = None
             self._closed = True

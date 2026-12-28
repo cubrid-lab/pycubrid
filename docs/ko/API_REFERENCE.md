@@ -330,7 +330,8 @@ def rollback(self) -> None
 ```
 
 현재 트랜잭션을 롤백합니다. 닫히지 않은 커서가 가진 쿼리 핸들에 `CLOSE_REQ`를
-보낸 뒤 서버로 `RollbackPacket`을 보냅니다(#485).
+보낸 뒤 서버로 `RollbackPacket`을 보냅니다(#485). [여러 문이 있는 텍스트](CONNECTION.md#한-텍스트에-여러-문이-있을-때)가
+`COMMIT`을 기다리는 동안 서버가 롤백을 거부하면 연결도 닫힙니다.
 
 **발생:** 연결이 닫혔으면 `InterfaceError`.
 

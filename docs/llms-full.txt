@@ -1191,18 +1191,24 @@ commit by itself, even with autocommit on. The driver then sends one `COMMIT`:
 - otherwise in the fetch call that reads its last row from the server, or when the
   cursor is closed or executes again, or when the connection is closed.
 
-If that `COMMIT` fails, the call raises, `close()` included. If the transaction is
-still open after the failure, the connection is closed too. The text is never sent
-again. Other statements cost no extra round trip.
+If that `COMMIT` fails, or the connection is lost before it, the call raises, `close()`
+included. If the transaction is still open after the failure, the connection is closed
+too. The text is never sent again. Other statements cost no extra round trip.
 
 Limits:
 
 - A `COMMIT` ends the open results of the connection. While another cursor still
   has rows to fetch, the driver waits until they are read or that cursor is closed.
+- An open result of `get_schema_info()` delays the `COMMIT` too. Closing that result does
+  not send it: the next statement on the connection, or closing the connection, commits.
 - Until the `COMMIT`, the work can be lost: when another statement on the connection
-  fails, because the server then rolls back both, and when the process ends or
-  `AsyncConnection.terminate()` is called. Collecting a cursor without `close()`
-  commits nothing by itself.
+  fails, because the server then rolls back both, and when the process ends,
+  `ping()` replaces a lost connection or `AsyncConnection.terminate()` is called.
+  Collecting a cursor without `close()` commits nothing by itself.
+- Until the `COMMIT`, `rollback()` undoes the text. A connection pool can call it when a
+  connection is returned: SQLAlchemy does, also with `isolation_level="AUTOCOMMIT"`. Read
+  or close the result first. If the server refuses the `rollback()`, it raises and the
+  connection is closed, so that nothing commits the text later.
 - A `COMMIT` or `ROLLBACK` after a `SELECT` in the same text closes the result of
   the `SELECT`, with autocommit on or off. `execute()` or a fetch then raises, although
   a `COMMIT` in the text has committed the work before it, or a fetch returns a row of
@@ -2035,7 +2041,9 @@ def rollback(self) -> None
 ```
 
 Roll back the current transaction. Sends `CLOSE_REQ` for query handles still
-held by unclosed cursors, then a `RollbackPacket` to the server (#485).
+held by unclosed cursors, then a `RollbackPacket` to the server (#485). If the server refuses it
+while a [text of several statements](CONNECTION.md#several-statements-in-one-text) waits for its
+`COMMIT`, the connection is closed too.
 
 **Raises:** `InterfaceError` if the connection is closed.
 

@@ -6,8 +6,10 @@ or ``SELECT 1; INSERT ...``, also when the last row has been fetched.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -16,14 +18,17 @@ from pycubrid.constants import CUBRIDStatementType
 from pycubrid.exceptions import DatabaseError, InterfaceError, OperationalError
 
 from .helpers.cas_reply import Column, ResultSet, int_
+from .helpers.fault_broker import build_open_db_body, framed
 from .helpers.replay_broker import (
     IN_TRAN,
+    OPEN_DB,
     OUT_TRAN,
     ReplayBroker,
     Reply,
     Request,
     Result,
     Session,
+    cas_info,
     error_body,
     execute_body,
     ok_body,
@@ -72,9 +77,22 @@ def _script(end_tran: Reply | None = None) -> Callable[[Request, Session], Reply
     return script
 
 
-def _broker(end_tran: Reply | None = None, *, pooling: bool = True) -> Any:
+def _broker(
+    end_tran: Reply | None = None, *, pooling: bool = True, lose_close: bool = False
+) -> Any:
+    """``lose_close``: the first session ends at CLOSE_REQ, and OPEN_DATABASE is IN_TRAN, as live."""
+    answer = _script(end_tran)
+
+    def script(request: Request, session: Session) -> Reply | None:
+        if lose_close and request.function == OPEN_DB:
+            body = build_open_db_body(cas_info=cas_info(IN_TRAN), statement_pooling=int(pooling))
+            return Reply(raw=framed(body))
+        if lose_close and session.number == 0 and request.function == "CLOSE_REQ_HANDLE":
+            return Reply(close=True)
+        return answer(request, session)
+
     return run_replay_broker(
-        _script(end_tran),
+        script,
         results={_LARGE: (_ROWS, 2)},
         statement_pooling=int(pooling),
         free_on_autocommit=True,
@@ -179,6 +197,38 @@ def test_a_failed_commit_reaches_the_caller(asynchronous: bool, ending: str, rep
 
 
 @ASYNC
+def test_a_connection_lost_while_closing_the_cursor_reaches_the_caller(asynchronous: bool) -> None:
+    # Without pooling, cursor.close() sends a CLOSE_REQ before the COMMIT.
+    with _broker(pooling=False, lose_close=True) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            cursor, other = d.cursor(), d.cursor()
+            d.execute(cursor, _SELECT_FIRST)
+            with pytest.raises(OperationalError):
+                d.close(cursor)
+            d.close(cursor)  # closed, and the loss is reported once
+            d.close(other)
+        finally:
+            d.teardown()
+        assert _ends(broker) == []
+
+
+@ASYNC
+def test_a_connection_lost_while_closing_a_cursor_with_no_open_text_is_ignored(
+    asynchronous: bool,
+) -> None:
+    with _broker(pooling=False, lose_close=True) as broker:
+        d = _Driver(asynchronous, broker.port, True, {"fetch_size": 2})
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, _LARGE)
+            d.close(cursor)
+        finally:
+            d.teardown()
+        assert broker.requests[-1].function == "CLOSE_REQ_HANDLE"
+
+
+@ASYNC
 def test_a_commit_that_the_server_answered_with_a_rollback_keeps_the_session(
     asynchronous: bool,
 ) -> None:
@@ -252,6 +302,76 @@ def test_rollback_undoes_a_text_that_is_not_read(asynchronous: bool) -> None:
         finally:
             d.teardown()
         assert _ends(broker) == [_ROLLBACK]
+
+
+@ASYNC
+@pytest.mark.parametrize("ending", ["statement", "connection", "context"])
+def test_nothing_commits_a_text_after_a_refused_rollback(asynchronous: bool, ending: str) -> None:
+    with _broker(Reply(error_body(IN_TRAN, -10, "refused"))) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, _SELECT_FIRST)
+            if ending == "context":
+                error = ValueError("body")
+                exit_ = d.conn.__aexit__ if asynchronous else d.conn.__exit__
+                d.run(exit_(ValueError, error, None))
+                assert "rollback" in str(error.__notes__)
+            else:
+                with pytest.raises(DatabaseError, match="refused"):
+                    d.run(d.conn.rollback())
+            if ending == "statement":  # with autocommit on, the server would commit both
+                with pytest.raises(InterfaceError):
+                    d.execute(cursor, "SELECT 1")
+            d.run(d.conn.close())
+        finally:
+            d.teardown()
+        assert _ends(broker) == [_ROLLBACK]
+        assert len([r.sql for r in broker.requests if r.sql]) == 1
+
+
+def test_a_rollback_refused_by_the_setup_gate_keeps_the_new_session() -> None:
+    with _broker(pooling=False, lose_close=True) as broker:
+        d = _Driver(True, broker.port, True, {"no_backslash_escapes": None})
+
+        async def other_task_during_setup() -> None:
+            d.conn._wait_for_setup_if_needed = AsyncMock()  # it passed before the setup began
+            with pytest.raises(OperationalError, match="setup in progress"):
+                await asyncio.create_task(d.conn.rollback())
+            del d.conn._wait_for_setup_if_needed
+            d.conn._no_backslash_escapes = True
+
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, _SELECT_FIRST)
+            with pytest.raises(OperationalError):
+                d.close(cursor)
+            d.conn._negotiate_backslash_escapes = other_task_during_setup
+            d.connect()
+            assert d.select(d.cursor()) == [(1,)]
+        finally:
+            d.teardown()
+
+
+@ASYNC
+def test_a_refused_rollback_keeps_the_connection_in_manual_commit_mode(asynchronous: bool) -> None:
+    refusals = iter([Reply(error_body(IN_TRAN, -10, "refused"))])
+
+    def script(request: Request, session: Session) -> Reply | None:
+        ends = request.function == "END_TRAN" and session.status == IN_TRAN
+        return next(refusals, None) if ends else answer(request, session)
+
+    answer = _script()
+    with run_replay_broker(script, statement_pooling=1) as broker:
+        d = _Driver(asynchronous, broker.port, False)
+        try:
+            d.execute(d.cursor(), _INSERT_FIRST)
+            with pytest.raises(DatabaseError, match="refused"):
+                d.run(d.conn.rollback())
+            d.run(d.conn.rollback())
+        finally:
+            d.teardown()
+        assert _ends(broker) == [_ROLLBACK, _ROLLBACK]
 
 
 @ASYNC

@@ -334,7 +334,9 @@ def rollback(self) -> None
 ```
 
 Roll back the current transaction. Sends `CLOSE_REQ` for query handles still
-held by unclosed cursors, then a `RollbackPacket` to the server (#485).
+held by unclosed cursors, then a `RollbackPacket` to the server (#485). If the server refuses it
+while a [text of several statements](CONNECTION.md#several-statements-in-one-text) waits for its
+`COMMIT`, the connection is closed too.
 
 **Raises:** `InterfaceError` if the connection is closed.
 

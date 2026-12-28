@@ -443,11 +443,21 @@ class Connection(ConnectionCommonMixin):
             self._end_transaction_locked(CommitPacket())
 
     def rollback(self) -> None:
-        """Roll back the current transaction."""
+        """Roll back the current transaction.
+
+        With autocommit on, a text of several statements can still wait for its
+        COMMIT. If the server does not undo it here, the connection is closed:
+        the next statement or ``close()`` would otherwise commit it.
+        """
         self._ensure_connected()
         _LOGGER.debug("rollback")
         with self._session_lock:
-            self._end_transaction_locked(RollbackPacket())
+            try:
+                self._end_transaction_locked(RollbackPacket())
+            except BaseException:
+                if self._text_uncommitted:
+                    self._drop_connection()
+                raise
 
     def _close_open_query_handles(self) -> None:
         """Send CLOSE_REQ for query handles still held by tracked cursors (#485).
