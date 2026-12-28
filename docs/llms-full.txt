@@ -2801,7 +2801,8 @@ With autocommit on, `callproc()` and `execute("CALL ...")` return after the work
 of the call is committed, also when nobody fetches the value. The driver reads
 the value right after the statement, which costs one more round trip. If the
 server still reports an open transaction after that, the driver commits it. If
-the server refuses that commit, the call raises and the connection is closed.
+the server refuses that commit, the call raises. If the transaction is still open
+after the refusal, the connection is closed too.
 
 The commit ends results that other cursors on the connection have not fetched
 completely. Their next `FETCH` raises `DatabaseError` with errno `-1012`, or
