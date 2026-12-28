@@ -46,6 +46,8 @@ CALLS = pytest.mark.parametrize(
     ids=["call", "call_sp", "evaluate"],
 )
 
+POOLING = pytest.mark.parametrize("pooling", [True, False], ids=["pooling", "no_pooling"])
+
 
 def _script(rs: ResultSet, fetch: Reply | None = None) -> Any:
     """Answer like CAS: the CALL stays IN_TRAN, and its FETCH ends the transaction."""
@@ -187,9 +189,10 @@ def test_another_task_cannot_end_the_call_before_its_value_is_read() -> None:
 
 
 @ASYNC
-def test_a_refused_fetch_rolls_the_call_back(asynchronous: bool) -> None:
+@POOLING
+def test_a_refused_fetch_rolls_the_call_back(asynchronous: bool, pooling: bool) -> None:
     refused = Reply(error_body(IN_TRAN, -10, "refused"))
-    with run_replay_broker(_script(_VALUE, refused)) as broker:
+    with run_replay_broker(_script(_VALUE, refused), statement_pooling=int(pooling)) as broker:
         d = _Driver(asynchronous, broker.port, True)
         try:
             with pytest.raises(DatabaseError, match="refused"):
@@ -197,6 +200,10 @@ def test_a_refused_fetch_rolls_the_call_back(asynchronous: bool) -> None:
             end = [r for r in broker.requests if r.function == "END_TRAN"][-1]
             assert end.args[0] == b"\x02"  # ROLLBACK
             assert d.conn._cas_info[0] == OUT_TRAN
+            # No cursor owns the handle, and it outlives the ROLLBACK only with pooling.
+            d.select(d.cursor())
+            released = [r.deferred_closes for r in broker.requests if r.sql == "SELECT 1"]
+            assert released == [(1,) if pooling else ()]
         finally:
             d.teardown()
 
@@ -214,8 +221,32 @@ def test_a_lost_fetch_reply_raises_and_never_runs_the_call_again(asynchronous: b
 
 
 @ASYNC
+@pytest.mark.parametrize("still_open", [True, False], ids=["open", "committed"])
+def test_an_interrupt_while_the_value_is_decoded_ends_an_open_call(
+    asynchronous: bool, still_open: bool
+) -> None:
+    def interrupt(text: str) -> Any:
+        raise KeyboardInterrupt
+
+    value = replace(_VALUE, rows=((json_('{"a": 1}', None),),))
+    with run_replay_broker(_script(value), free_on_autocommit=not still_open) as broker:
+        d = _Driver(asynchronous, broker.port, True, {"json_deserializer": interrupt})
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                d.execute(d.cursor(), _CALL)
+            assert _after_call(broker) == ["FETCH"]
+            if still_open:  # the next autocommit statement would have committed it
+                with pytest.raises(InterfaceError):
+                    d.cursor()
+            else:
+                d.select(d.cursor())
+        finally:
+            d.teardown()
+
+
+@ASYNC
 @CALLS
-@pytest.mark.parametrize("pooling", [True, False], ids=["pooling", "no_pooling"])
+@POOLING
 def test_a_call_that_the_server_committed_is_not_fetched(
     asynchronous: bool, statement_type: int, pooling: bool
 ) -> None:

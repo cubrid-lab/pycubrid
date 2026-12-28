@@ -1049,37 +1049,33 @@ class AsyncConnection(ConnectionCommonMixin):
 
         This runs under the same lock hold as the CALL, so no other task can
         end the transaction in between. If the server refuses the FETCH, the
-        CALL is rolled back: the next statement would otherwise commit it.
+        CALL is rolled back. If that fails too, or the COMMIT does, or an
+        interrupt ends the work halfway, the session is retired and the server
+        rolls the CALL back: the next autocommit statement would otherwise
+        commit a CALL that ``execute()`` reported as failed.
         """
         failures: list[Exception] = []
         fetch = self._autocommit_call_fetch(packet, failures)
         if fetch is None:
             return
         try:
-            await self._send_and_receive_locked(fetch, allow_reconnect=False)
-        except DataError as exc:
-            failures.append(exc)
-        except DatabaseError:
-            if self._connected and self._transaction_is_open():
-                await self._end_call_locked(RollbackPacket())
-            raise
-        if self._transaction_is_open():
-            await self._end_call_locked(CommitPacket())
-        self._keep_call_value(packet, fetch, failures[0] if failures else None)
-
-    async def _end_call_locked(self, packet: CommitPacket | RollbackPacket) -> None:
-        """End the transaction of an autocommitted CALL, or retire the session.
-
-        If the server refuses, the next autocommit statement would commit a CALL
-        that ``execute()`` reported as failed. The server rolls it back when the
-        session closes.
-        """
-        try:
-            await self._end_transaction_locked(packet)
+            try:
+                await self._send_and_receive_locked(fetch, allow_reconnect=False)
+            except DataError as exc:
+                failures.append(exc)
+            except DatabaseError:
+                if self._connected and self._transaction_is_open():
+                    await self._end_transaction_locked(RollbackPacket())
+                raise
+            if self._transaction_is_open():
+                await self._end_transaction_locked(CommitPacket())
         except BaseException:
             if self._transaction_is_open():
                 self._drop_connection()
+            else:
+                self._defer_call_close(packet)
             raise
+        self._keep_call_value(packet, fetch, failures[0] if failures else None)
 
     async def _end_transaction_locked(self, packet: CommitPacket | RollbackPacket) -> None:
         # Verify an OUT_TRAN CAS first: a replaced session has no schema or

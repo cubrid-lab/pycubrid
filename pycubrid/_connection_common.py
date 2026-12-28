@@ -743,6 +743,11 @@ class ConnectionCommonMixin:
             json_deserializer=decode if unguarded else guarded,
         )
 
+    def _defer_call_close(self, packet: PrepareAndExecutePacket) -> None:
+        """Queue the handle of a failed CALL for release: no cursor will own it."""
+        if self._handles_survive_transactions():
+            self._deferred_closes.append((self._physical_generation, packet.query_handle))
+
     def _transaction_is_open(self) -> bool:
         return self._cas_info[0] != self._CAS_INFO_STATUS_INACTIVE
 
