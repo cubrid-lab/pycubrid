@@ -923,11 +923,25 @@ class Connection(ConnectionCommonMixin):
             failures.append(exc)
         except DatabaseError:
             if self._connected and self._transaction_is_open():
-                self._end_transaction_locked(RollbackPacket())
+                self._end_call_locked(RollbackPacket())
             raise
         if self._transaction_is_open():
-            self._end_transaction_locked(CommitPacket())
+            self._end_call_locked(CommitPacket())
         self._keep_call_value(packet, fetch, failures[0] if failures else None)
+
+    def _end_call_locked(self, packet: CommitPacket | RollbackPacket) -> None:
+        """End the transaction of an autocommitted CALL, or retire the session.
+
+        If the server refuses, the next autocommit statement would commit a CALL
+        that ``execute()`` reported as failed. The server rolls it back when the
+        session closes.
+        """
+        try:
+            self._end_transaction_locked(packet)
+        except BaseException:
+            if self._transaction_is_open():
+                self._drop_connection()
+            raise
 
     def _end_transaction_locked(self, packet: CommitPacket | RollbackPacket) -> None:
         # Verify an OUT_TRAN CAS first: a replaced session has no schema or

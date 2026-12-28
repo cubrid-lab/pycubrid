@@ -241,3 +241,31 @@ def test_a_call_that_the_server_committed_is_not_fetched(
                 d.run(cursor.fetchone())
         finally:
             d.teardown()
+
+
+@ASYNC
+@pytest.mark.parametrize("refused_request", ["FETCH", "COMMIT"])
+def test_a_call_that_cannot_be_ended_retires_the_session(
+    asynchronous: bool, refused_request: str
+) -> None:
+    refused = Reply(error_body(IN_TRAN, -10, "refused"))
+    call = _script(_VALUE, refused if refused_request == "FETCH" else None)
+
+    def script(request: Request, session: Session) -> Reply | None:
+        if request.function == "END_TRAN" and session.status == IN_TRAN:
+            return refused
+        return call(request, session)
+
+    with run_replay_broker(script) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            cursor = d.cursor()
+            with pytest.raises(DatabaseError, match="refused"):
+                d.execute(cursor, _CALL)
+            assert _after_call(broker)[-1] == "END_TRAN"
+            # The next autocommit statement would have committed the failed CALL.
+            with pytest.raises(InterfaceError):
+                d.execute(cursor, "SELECT 1")
+            assert _after_call(broker)[-1] == "END_TRAN"
+        finally:
+            d.teardown()
