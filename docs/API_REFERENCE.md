@@ -1141,6 +1141,8 @@ comes first. If a later statement of the text already committed the work, for
 example in `CALL ...; INSERT ...`, the value is not available, and fetching it
 raises the same errors. A `ROLLBACK` in the text, also one to a savepoint, makes
 the value unavailable too, and the driver commits the work that it did not undo.
+With autocommit off, do not fetch after such a text: the server can send a row of
+a later statement as the value.
 In a text such as `INSERT ...; CALL ...` the server
 leaves the work of both statements uncommitted: call `commit()` after it, or
 send the `CALL` on its own.

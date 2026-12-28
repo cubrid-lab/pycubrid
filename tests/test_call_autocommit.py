@@ -230,7 +230,10 @@ def test_an_interrupt_while_the_value_is_decoded_ends_an_open_call(
 
     value = replace(_VALUE, rows=((json_('{"a": 1}', None),),))
     with run_replay_broker(_script(value), free_on_autocommit=not still_open) as broker:
-        d = _Driver(asynchronous, broker.port, True, {"json_deserializer": interrupt})
+        # Without a read timeout, so that Python 3.11 has no extra task for the FETCH. With
+        # one, the connection is closed only when the loop runs the cleanup.
+        options = {"json_deserializer": interrupt, "read_timeout": None}
+        d = _Driver(asynchronous, broker.port, True, options)
         try:
             with pytest.raises(KeyboardInterrupt):
                 d.execute(d.cursor(), _CALL)
