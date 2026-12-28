@@ -1127,7 +1127,10 @@ these values came back as raw `bytes`. `description` reports the column type as
 
 With autocommit on, `callproc()` and `execute("CALL ...")` return after the work
 of the call is committed, also when nobody fetches the value. The driver reads
-the value right after the statement, which costs one more round trip.
+the value right after the statement, which costs one more round trip. If the
+server still reports an open transaction after that, the driver commits it. Like
+`commit()`, this ends results that other cursors on the connection have not
+fetched completely: their next `FETCH` raises `InterfaceError`.
 
 ```python
 cur.callproc("my_procedure", [1, "hello"])
