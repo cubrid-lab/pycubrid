@@ -724,12 +724,17 @@ def _result_info(w: Wire, statement_type: int, count: int) -> None:
 
 
 def prepare_and_execute_reply(
-    rs: ResultSet, *, query_handle: int = 7, total: int | None = None
+    rs: ResultSet,
+    *,
+    query_handle: int = 7,
+    total: int | None = None,
+    later_statements: Sequence[int] = (),
 ) -> Seed:
     """FC41 PREPARE_AND_EXECUTE with column metadata and the first page inline.
 
     ``total`` is the advertised tuple count (default: the inline rows); a larger
-    value leaves the remaining rows to later FETCH pages.
+    value leaves the remaining rows to later FETCH pages. ``later_statements``
+    holds the types of the statements after the first in the same SQL text.
     """
     total_rows = len(rs.rows) if total is None else total
     w = Wire()
@@ -744,8 +749,10 @@ def prepare_and_execute_reply(
     w.mark()
     w.i32(total_rows)  # total tuple count
     w.byte(0)  # cache reusable
-    w.count(1)  # result count
+    w.count(1 + len(later_statements))  # result count
     _result_info(w, rs.statement_type, total_rows)
+    for statement_type in later_statements:
+        _result_info(w, statement_type, 0)
     w.byte(0)  # includes_column_info
     w.i32(0)  # shard id
     w.mark()

@@ -921,16 +921,17 @@ class Connection(ConnectionCommonMixin):
         if fetch is None:
             return
         try:
-            try:
-                self._send_and_receive_locked(
-                    fetch, allow_reconnect=False, expected_generation=None
-                )
-            except DataError as exc:
-                failures.append(exc)
-            except DatabaseError:
-                if self._connected and self._transaction_is_open():
-                    self._end_transaction_locked(RollbackPacket())
-                raise
+            if not self._call_value_is_closed(packet):
+                try:
+                    self._send_and_receive_locked(
+                        fetch, allow_reconnect=False, expected_generation=None
+                    )
+                except DataError as exc:
+                    failures.append(exc)
+                except DatabaseError:
+                    if self._connected and self._transaction_is_open():
+                        self._end_transaction_locked(RollbackPacket())
+                    raise
             if self._transaction_is_open():
                 self._end_transaction_locked(CommitPacket())
         except BaseException:

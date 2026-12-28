@@ -743,6 +743,15 @@ class ConnectionCommonMixin:
             json_deserializer=decode if unguarded else guarded,
         )
 
+    @staticmethod
+    def _call_value_is_closed(packet: PrepareAndExecutePacket) -> bool:
+        """Whether a ROLLBACK in the text of a CALL has closed the CALL's value.
+
+        The reply still says that a transaction is open then. A FETCH would be
+        refused, or would read the result of a later statement of the text.
+        """
+        return any(i.stmt_type == CUBRIDStatementType.ROLLBACK_WORK for i in packet.result_infos)
+
     def _defer_call_close(self, packet: PrepareAndExecutePacket) -> None:
         """Queue the handle of a failed CALL for release: no cursor will own it."""
         if self._handles_survive_transactions():

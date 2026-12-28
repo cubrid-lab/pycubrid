@@ -245,6 +245,39 @@ def test_an_interrupt_while_the_value_is_decoded_ends_an_open_call(
 
 
 @ASYNC
+@POOLING
+def test_a_call_that_the_same_text_rolled_back_is_not_fetched(
+    asynchronous: bool, pooling: bool
+) -> None:
+    """After ``CALL ...; ROLLBACK`` a FETCH can read the result of a later statement."""
+    sql = f"{_CALL}; ROLLBACK"
+
+    def script(request: Request, session: Session) -> Reply | None:
+        if request.function == "PREPARE_AND_EXECUTE" and request.sql == sql:
+            session.status = IN_TRAN
+            body = execute_body(
+                _VALUE, handle=1, inline=0, later_statements=[CUBRIDStatementType.ROLLBACK_WORK]
+            )
+            return Reply(with_status(body, IN_TRAN))
+        if request.function == "FETCH":
+            return Reply(error_body(session.status, -1012, "closed"))
+        return None
+
+    with run_replay_broker(script, statement_pooling=int(pooling)) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, sql)
+            assert broker.requests[-1].function == "END_TRAN"
+            assert broker.requests[-1].args[0] == b"\x01"  # COMMIT
+            assert "FETCH" not in [r.function for r in broker.requests]
+            with pytest.raises(DatabaseError if pooling else InterfaceError):
+                d.run(cursor.fetchone())
+        finally:
+            d.teardown()
+
+
+@ASYNC
 @CALLS
 @POOLING
 def test_a_call_that_the_server_committed_is_not_fetched(

@@ -129,10 +129,10 @@ async def test_the_work_of_a_call_is_kept_only_when_it_is_committed(
 @pytest.mark.parametrize(
     "call", ["EVALUATE 1", "CALL find_user('dba') ON CLASS db_user"], ids=["evaluate", "call"]
 )
-async def test_a_batch_that_the_server_committed_does_not_raise(
+async def test_a_batch_that_closed_the_value_does_not_raise(
     adapter: ParityAdapter, call: str
 ) -> None:
-    """The INSERT commits the text, and that closes the value before its FETCH."""
+    """An INSERT that commits the text, or a ROLLBACK, closes the value before its FETCH."""
     table = "pycubrid_%s" % uuid.uuid4().hex[:12]
     with pycubrid.connect(**connect_kwargs(), autocommit=True) as observer:
         cursor_ = observer.cursor()
@@ -142,10 +142,14 @@ async def test_a_batch_that_the_server_committed_does_not_raise(
             try:
                 await adapter.set_autocommit(connection, True)
                 cursor = adapter.cursor(connection)
-                await adapter.execute(cursor, "%s; INSERT INTO %s VALUES (1)" % (call, table))
+                insert = "INSERT INTO %s VALUES (%%d)" % table
+                await adapter.execute(cursor, "%s; %s" % (call, insert % 1))
+                undone = "%s; %s; ROLLBACK" % (call, insert % 9)
+                await adapter.execute(cursor, undone)
+                await adapter.execute(cursor, "%s; %s; SELECT 5" % (undone, insert % 2))
             finally:
                 await adapter.close_connection(connection)
-            cursor_.execute("SELECT a FROM %s" % table)
-            assert cursor_.fetchall() == [(1,)]
+            cursor_.execute("SELECT a FROM %s ORDER BY a" % table)
+            assert cursor_.fetchall() == [(1,), (2,)]
         finally:
             cursor_.execute("DROP TABLE %s" % table)

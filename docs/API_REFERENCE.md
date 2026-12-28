@@ -1138,7 +1138,9 @@ completely. Their next `FETCH` raises `DatabaseError` with errno `-1012`, or
 In a text of several statements this holds only when the `CALL` or `EVALUATE`
 comes first. If a later statement of the text already committed the work, for
 example in `CALL ...; INSERT ...`, the value is not available, and fetching it
-raises the same errors. In a text such as `INSERT ...; CALL ...` the server
+raises the same errors. A `ROLLBACK` in the text, also one to a savepoint, makes
+the value unavailable too, and the driver commits the work that it did not undo.
+In a text such as `INSERT ...; CALL ...` the server
 leaves the work of both statements uncommitted: call `commit()` after it, or
 send the `CALL` on its own.
 
