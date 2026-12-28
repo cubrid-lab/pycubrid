@@ -15,6 +15,7 @@ from __future__ import annotations
 import codecs
 import difflib
 import functools
+import json
 import logging
 import math
 import os
@@ -27,7 +28,7 @@ import weakref
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .constants import CUBRIDStatementType, DataSize
+from .constants import CALL_STATEMENT_TYPES, CUBRIDStatementType, DataSize
 from .exceptions import (
     DatabaseError,
     DataError,
@@ -702,6 +703,55 @@ class ConnectionCommonMixin:
         if isinstance(packet, PrepareAndExecutePacket):
             # Its reply can still contain an ID which CAS has already freed.
             packet._query_handle_retired = True
+
+    def _autocommit_call_fetch(self, packet: Any, failures: list[Exception]) -> FetchPacket | None:
+        """Return the FETCH that lets the CAS commit an autocommitted CALL, if any.
+
+        The CAS commits a CALL or EVALUATE only when its value has been sent, and
+        it sends the value only in reply to a FETCH. An exception of the caller's
+        ``json_deserializer`` is added to ``failures`` instead of being raised:
+        the CALL has run by then, so ``execute()`` must not look failed.
+        """
+        if not (
+            isinstance(packet, PrepareAndExecutePacket)
+            and packet.auto_commit
+            and packet.statement_type in CALL_STATEMENT_TYPES
+            and len(packet.rows) < packet.total_tuple_count
+        ):
+            return None
+        decode = packet.json_deserializer
+
+        def guarded(text: str) -> Any:
+            try:
+                return decode(text)
+            except Exception as exc:
+                failures.append(exc)
+                return None
+
+        # The packet reader itself turns an error of json.loads into a DataError.
+        unguarded = decode is None or decode is json.loads
+        return FetchPacket(
+            packet.query_handle,
+            len(packet.rows),
+            fetch_size=packet.total_tuple_count - len(packet.rows),
+            columns=packet.columns,
+            statement_type=packet.statement_type,
+            decode_collections=packet.decode_collections,
+            json_deserializer=decode if unguarded else guarded,
+        )
+
+    def _transaction_is_open(self) -> bool:
+        return self._cas_info[0] != self._CAS_INFO_STATUS_INACTIVE
+
+    def _keep_call_value(
+        self, packet: PrepareAndExecutePacket, fetch: FetchPacket, error: Exception | None
+    ) -> None:
+        """Store the outcome of ``_autocommit_call_fetch()`` in the CALL's packet."""
+        packet.value_error = error
+        if error is None:
+            packet.rows = [*packet.rows, *fetch.rows]
+        if self._statement_pooling == 0 and self._broker_db_type == _CAS_DBMS_CUBRID:
+            packet._query_handle_retired = True  # freed with the transaction
 
     def _invalidate_query_handles_for_reconnect(self) -> None:
         """Invalidate query handles and mark cursors as reconnect-invalidated.

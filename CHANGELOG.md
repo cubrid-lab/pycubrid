@@ -17,16 +17,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   when the owning loop is stopped or closed; a transport that exposes no socket closes it when its
   loop next runs (#1395).
 
+### Removed
+
+- **The unused FC3 and FC4 packets (#1130)** — `ExecutePacket`, `GetDbParameterPacket` and `PacketWriter.add_cache_time()` had no production caller once Compat was gone, so they left `pycubrid.protocol` and `pycubrid.packet`. Neither module is public, and `executemany(..., prepared=True)` keeps its wire behavior.
+
 ### Fixed
 
 - **Stored procedures:** With autocommit on, the work of `callproc()`, `execute("CALL ...")` and
   `EVALUATE` is committed before the call returns, in the sync and the async driver. It used to be
   committed only once the value was fetched, so a procedure whose value nobody read was rolled
   back when the connection closed. Each such call costs one more round trip.
-
-### Removed
-
-- **The unused FC3 and FC4 packets (#1130)** — `ExecutePacket`, `GetDbParameterPacket` and `PacketWriter.add_cache_time()` had no production caller once Compat was gone, so they left `pycubrid.protocol` and `pycubrid.packet`. Neither module is public, and `executemany(..., prepared=True)` keeps its wire behavior.
 
 ## [1.18.1] - 2026-12-08
 

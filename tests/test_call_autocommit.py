@@ -6,24 +6,29 @@ sent, and it sends the value only in reply to a FETCH.
 
 from __future__ import annotations
 
+import asyncio
 import struct
 from dataclasses import replace
 from typing import Any
 
 import pytest
 
+import pycubrid.aio
+
 from pycubrid.constants import CUBRIDDataType as T
 from pycubrid.constants import CUBRIDStatementType
-from pycubrid.exceptions import DataError, OperationalError
+from pycubrid.exceptions import DatabaseError, DataError, OperationalError
 
-from .helpers.cas_reply import Column, ResultSet, int_
+from .helpers.cas_reply import Column, ResultSet, int_, json_
 from .helpers.replay_broker import (
     IN_TRAN,
+    OUT_TRAN,
     Reply,
     Request,
     Result,
     Session,
     cas_info,
+    error_body,
     execute_body,
     run_replay_broker,
     with_status,
@@ -137,6 +142,61 @@ def test_a_value_that_cannot_be_decoded_raises_from_fetch(asynchronous: bool) ->
                 with pytest.raises(DataError):
                     d.run(cursor.fetchone())
             assert _after_call(broker) == ["FETCH"]
+        finally:
+            d.teardown()
+
+
+@ASYNC
+def test_a_failing_json_deserializer_raises_from_fetch(asynchronous: bool) -> None:
+    def decode(text: str) -> Any:
+        raise RuntimeError(f"cannot decode {text}")
+
+    value = replace(_VALUE, rows=((json_('{"a": 1}', None),),))
+    with run_replay_broker(_script(value)) as broker:  # FETCH leaves it IN_TRAN
+        d = _Driver(asynchronous, broker.port, True, {"json_deserializer": decode})
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, _CALL)
+            assert "END_TRAN" in _after_call(broker)
+            with pytest.raises(RuntimeError, match="cannot decode"):
+                d.run(cursor.fetchone())
+        finally:
+            d.teardown()
+
+
+def test_another_task_cannot_end_the_call_before_its_value_is_read() -> None:
+    async def run(port: int) -> list[Any]:
+        connection = await pycubrid.aio.connect(
+            host="127.0.0.1",
+            port=port,
+            database="testdb",
+            user="dba",
+            password="",
+            autocommit=True,
+            no_backslash_escapes=True,
+        )
+        cursor = connection.cursor()
+        await asyncio.gather(cursor.execute(_CALL), connection.commit())
+        rows = list(await cursor.fetchall())
+        await connection.close()
+        return rows
+
+    with run_replay_broker(_script(_VALUE), free_on_autocommit=True) as broker:
+        assert asyncio.run(run(broker.port)) == [(7,)]
+        assert _after_call(broker)[0] == "FETCH"
+
+
+@ASYNC
+def test_a_refused_fetch_rolls_the_call_back(asynchronous: bool) -> None:
+    refused = Reply(error_body(IN_TRAN, -10, "refused"))
+    with run_replay_broker(_script(_VALUE, refused)) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            with pytest.raises(DatabaseError, match="refused"):
+                d.execute(d.cursor(), _CALL)
+            end = [r for r in broker.requests if r.function == "END_TRAN"][-1]
+            assert end.args[0] == b"\x02"  # ROLLBACK
+            assert d.conn._cas_info[0] == OUT_TRAN
         finally:
             d.teardown()
 

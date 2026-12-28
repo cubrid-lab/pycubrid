@@ -10,7 +10,6 @@ import time
 from typing import TYPE_CHECKING, Any, Sequence, Self
 
 from pycubrid._cursor_common import (
-    CALL_STATEMENT_TYPES,
     CursorParamsMixin,
     DescriptionItem,
     DML_BATCH_VERBS,
@@ -80,7 +79,7 @@ class AsyncCursor(_AsyncCursorBase):
         self._row_index: int = 0
         self._fetched_count: int = 0  # total rows fetched from server (absolute position)
         # DataError raised by a fetch page of the current result set (#507).
-        self._page_error: DataError | None = None
+        self._page_error: Exception | None = None
         self._statement_type: int = 0
         self._total_tuple_count: int = 0
         self._lastrowid: int | None = None
@@ -250,7 +249,7 @@ class AsyncCursor(_AsyncCursorBase):
         self._rows = list(packet.rows)
         self._row_index = 0
         self._fetched_count = len(packet.rows)
-        self._page_error = None
+        self._page_error = packet.value_error
         self._lastrowid = None
 
         if packet.statement_type == CUBRIDStatementType.SELECT:
@@ -259,9 +258,6 @@ class AsyncCursor(_AsyncCursorBase):
             self._rowcount = packet.result_infos[0].result_count
         else:
             self._rowcount = -1
-
-        if packet.statement_type in CALL_STATEMENT_TYPES and self._connection.autocommit:
-            await self._finish_autocommit_call()
 
         if packet.statement_type == CUBRIDStatementType.INSERT:
             self._connection._last_insert_id = None
@@ -571,23 +567,6 @@ class AsyncCursor(_AsyncCursorBase):
     def _check_result_set(self) -> None:
         if self._description is None:
             raise InterfaceError("No result set available")
-
-    async def _finish_autocommit_call(self) -> None:
-        """Fetch the value of a CALL or EVALUATE, so that its work is committed.
-
-        The CAS commits an autocommitted CALL only when its value has been sent,
-        and it sends the value only in reply to a FETCH. Without this request the
-        work of a procedure whose value nobody fetches is rolled back when the
-        connection closes. A value that cannot be decoded raises from the caller's
-        own fetch, because the CALL itself succeeded.
-        """
-        try:
-            await self._next_page([])
-        except DataError:
-            _LOGGER.debug("the value of an autocommitted CALL cannot be decoded")
-        connection = self._connection
-        if connection._cas_info[0] != connection._CAS_INFO_STATUS_INACTIVE:
-            await connection.commit()
 
     async def _next_page(self, collected: list[tuple[Any, ...]]) -> bool:
         """Load the next page for a fetch call that has ``collected`` rows so far.
