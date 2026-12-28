@@ -446,6 +446,35 @@ conn.autocommit = True
 > effectively overridden by what the driver reports. Pass ``autocommit=True`` to ``connect()``
 > (or set ``connection.autocommit = True`` after connecting) to enable.
 
+### Several statements in one text
+
+`execute()` runs every statement of a text such as `"INSERT ...; SELECT 1"` and
+returns the result of the first one. After some of these texts the server does not
+commit by itself, even with autocommit on. The driver then sends one `COMMIT`:
+
+- in `execute()`, when the first statement returns no rows;
+- otherwise in the fetch call that reads its last row from the server, or when the
+  cursor is closed or executes again, or when the connection is closed.
+
+If that `COMMIT` fails, the call raises, `close()` included. If the transaction is
+still open after the failure, the connection is closed too. The text is never sent
+again. Other statements cost no extra round trip.
+
+Limits:
+
+- A `COMMIT` ends the open results of the connection. While another cursor still
+  has rows to fetch, the driver waits until they are read or that cursor is closed.
+- Until the `COMMIT`, the work can be lost: when another statement on the connection
+  fails, because the server then rolls back both, and when the process ends or
+  `AsyncConnection.terminate()` is called. Collecting a cursor without `close()`
+  commits nothing by itself.
+- A `COMMIT` or `ROLLBACK` after a `SELECT` in the same text closes the result of
+  the `SELECT`, with autocommit on or off. `execute()` or a fetch then raises, although
+  a `COMMIT` in the text has committed the work before it, or a fetch returns a row of
+  a later statement. Send the `SELECT` on its own.
+
+To group statements, prefer autocommit off and an explicit `commit()`.
+
 ### CAS recycled at a transaction boundary
 
 `CAS_INFO[0]=0` denotes OUT_TRAN, not a released CAS worker. Normal commit,

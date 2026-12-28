@@ -74,6 +74,8 @@ class AsyncCursor(_AsyncCursorBase):
         self._query_handle: int | None = None
         # Physical session generation the query handle was opened on (#488).
         self._handle_generation = 0
+        # The connection's count of ended transactions when the result was opened.
+        self._handle_transaction = 0
         self._columns: list[ColumnMetaData] = []
         self._rows: list[tuple[Any, ...]] = []
         self._row_index: int = 0
@@ -147,6 +149,8 @@ class AsyncCursor(_AsyncCursorBase):
         if not self._connection._defer_close(handle, self._handle_generation):
             await self._connection._send_and_receive(CloseQueryPacket(handle), handle_owner=self)
         self._query_handle = None
+        if self._connection._text_uncommitted:
+            await self._connection._commit_read_text()
 
     async def close(self) -> None:
         if self._closed:
@@ -167,6 +171,9 @@ class AsyncCursor(_AsyncCursorBase):
             self._closed = True
             self._invalidated_by_reconnect = False
             self._connection._cursors.discard(self)
+        # The caller gave up the rest of the rows; a failed COMMIT is not swallowed.
+        if self._connection._text_uncommitted:
+            await self._connection._commit_read_text()
 
     async def execute(
         self,
@@ -242,6 +249,7 @@ class AsyncCursor(_AsyncCursorBase):
 
         self._query_handle = None if packet._query_handle_retired else packet.query_handle
         self._handle_generation = self._connection._physical_generation
+        self._handle_transaction = self._connection._transactions_ended
         self._statement_type = packet.statement_type
         self._columns = list(packet.columns)
         self._description = self._build_description(self._columns)

@@ -315,6 +315,7 @@ class TestAsyncCursorClose:
     async def test_close_sets_closed(self) -> None:
         conn = MagicMock()
         conn._timing = None
+        conn._text_uncommitted = False
         conn._cursors = set()
         conn._ensure_connected = MagicMock()
         conn._send_and_receive = AsyncMock()
@@ -346,6 +347,7 @@ class TestAsyncCursorContextManager:
     async def test_aexit_closes(self) -> None:
         conn = MagicMock()
         conn._timing = None
+        conn._text_uncommitted = False
         conn._cursors = set()
         conn._ensure_connected = MagicMock()
         conn._send_and_receive = AsyncMock()
@@ -480,6 +482,7 @@ def _make_mock_conn(autocommit: bool = False) -> MagicMock:
     conn.autocommit = autocommit
     # A pooling-off broker: CLOSE_REQ is sent, never deferred (#488).
     conn._defer_close = MagicMock(return_value=False)
+    conn._text_uncommitted = False
     return conn
 
 

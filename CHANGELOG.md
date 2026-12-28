@@ -26,8 +26,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Stored procedures:** With autocommit on, the work of `callproc()`, `execute("CALL ...")` and
   `EVALUATE` is committed before the call returns, in the sync and the async driver. It used to be
   committed only once the value was fetched, so a procedure whose value nobody read was rolled
-  back when the connection closed. Each such call costs one more round trip. A `CALL` that follows
-  another statement in the same SQL text still needs `commit()`.
+  back when the connection closed. Each such call costs one more round trip.
+- **Several statements in one text:** With autocommit on, the work of a text such as
+  `INSERT ...; SELECT 1`, `INSERT ...; CALL ...` or `SELECT ...; INSERT ...` is committed, in the
+  sync and the async driver. The server leaves its transaction open, so the work was lost, and its
+  locks stayed, when the connection closed without a `commit()`. The driver now sends `COMMIT` once
+  the rows of the first statement are read, or the cursor or connection is closed. A failed
+  `COMMIT` raises, also from `close()`. Other statements cost no extra round trip.
 
 ## [1.18.1] - 2026-12-08
 

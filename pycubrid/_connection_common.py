@@ -501,6 +501,10 @@ class ConnectionCommonMixin:
         # after OPEN_DATABASE or a successful CHECK_CAS, cleared by every
         # later reply, which requires a fresh probe (#485, #525).
         self._cas_reply_verified = False
+        # Whether an autocommitted text of several statements left the current
+        # transaction open, and how many transactions the server has ended.
+        self._text_uncommitted = False
+        self._transactions_ended = 0
         # Depth of scopes (close, implicit-reconnect setup) whose requests must
         # never probe or reconnect; a counter so overlapping scopes nest safely.
         self._implicit_reconnect_suspended = 0
@@ -757,6 +761,46 @@ class ConnectionCommonMixin:
         if self._handles_survive_transactions():
             self._deferred_closes.append((self._physical_generation, packet.query_handle))
 
+    def _text_needs_commit(self, packet: Any = None, *, closing: bool = False) -> bool:
+        """Whether to commit an autocommitted text of several statements now.
+
+        The CAS can leave the transaction of such a text open, for example after
+        ``INSERT ...; SELECT 1`` or ``SELECT 1; INSERT ...``, and then does not
+        end it when the last row is read either. ``packet`` is the request that
+        was just answered. A COMMIT closes results, so it waits while a cursor
+        has rows to fetch, except when the connection is ``closing``.
+        """
+        if (
+            isinstance(packet, PrepareAndExecutePacket)
+            and packet.auto_commit
+            and len(packet.result_infos) > 1
+            and self._transaction_is_open()
+        ):
+            self._text_uncommitted = True
+            if packet.columns and len(packet.rows) < packet.total_tuple_count:
+                return False
+        if not (self._text_uncommitted and self._connected):
+            return False
+        if packet is not None and not isinstance(packet, (PrepareAndExecutePacket, FetchPacket)):
+            return False  # e.g. the CLOSE_REQ that rollback() sends first
+        return closing or not (
+            self._schema_results or any(self._has_rows_to_fetch(c, packet) for c in self._cursors)
+        )
+
+    def _has_rows_to_fetch(self, cursor: Any, packet: Any) -> bool:
+        """Whether the server still holds rows of ``cursor`` after ``packet``."""
+        handle = cursor._query_handle
+        if (
+            handle is None
+            or not cursor._columns
+            or cursor._handle_transaction != self._transactions_ended
+        ):
+            return False
+        missing: int = cursor._total_tuple_count - cursor._fetched_count
+        if isinstance(packet, FetchPacket) and packet.query_handle == handle:
+            missing -= len(packet.rows)
+        return missing > 0
+
     def _transaction_is_open(self) -> bool:
         return self._cas_info[0] != self._CAS_INFO_STATUS_INACTIVE
 
@@ -767,6 +811,9 @@ class ConnectionCommonMixin:
         packet.value_error = error
         if error is None:
             packet.rows = [*packet.rows, *fetch.rows]
+        self._retire_reply_handle(packet)
+
+    def _retire_reply_handle(self, packet: PrepareAndExecutePacket) -> None:
         if self._statement_pooling == 0 and self._broker_db_type == _CAS_DBMS_CUBRID:
             packet._query_handle_retired = True  # freed with the transaction
 
@@ -807,6 +854,9 @@ class ConnectionCommonMixin:
         """
         self._cas_info = cas_info
         self._cas_reply_verified = False
+        if cas_info[0] == self._CAS_INFO_STATUS_INACTIVE:
+            self._text_uncommitted = False
+            self._transactions_ended += 1
 
     def _mark_cas_reply_verified(self) -> None:
         """Record that the latest reply proves the session live.

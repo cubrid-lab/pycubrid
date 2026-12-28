@@ -1,0 +1,268 @@
+"""An autocommitted text of several statements is committed once it is read.
+
+The CAS leaves the transaction open after a text such as ``INSERT ...; SELECT 1``
+or ``SELECT 1; INSERT ...``, also when the last row has been fetched.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from pycubrid.constants import CUBRIDDataType as T
+from pycubrid.constants import CUBRIDStatementType
+from pycubrid.exceptions import DatabaseError, InterfaceError, OperationalError
+
+from .helpers.cas_reply import Column, ResultSet, int_
+from .helpers.replay_broker import (
+    IN_TRAN,
+    OUT_TRAN,
+    ReplayBroker,
+    Reply,
+    Request,
+    Result,
+    Session,
+    error_body,
+    execute_body,
+    ok_body,
+    run_replay_broker,
+    with_status,
+)
+from .test_deferred_close import _Driver
+
+_INSERT_FIRST = "INSERT INTO t VALUES (1); SELECT 1"
+_SELECT_FIRST = "SELECT i FROM n; INSERT INTO t VALUES (1)"
+_EMPTY_FIRST = "SELECT i FROM n WHERE i < 0; INSERT INTO t VALUES (1)"
+_LARGE = "SELECT i FROM large"
+_INT = (Column("i", T.INT, precision=10),)
+_INSERT = ResultSet("insert", (), ((),), statement_type=CUBRIDStatementType.INSERT)
+_ROWS = ResultSet("rows", _INT, tuple((int_(i),) for i in range(5)))
+_EXPECTED = [(i,) for i in range(5)]
+_TEXTS = {
+    _INSERT_FIRST: (_INSERT, CUBRIDStatementType.SELECT),
+    _SELECT_FIRST: (_ROWS, CUBRIDStatementType.INSERT),
+    _EMPTY_FIRST: (ResultSet("empty", _INT, ()), CUBRIDStatementType.INSERT),
+}
+_COMMIT, _ROLLBACK = b"\x01", b"\x02"
+
+ASYNC = pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+POOLING = pytest.mark.parametrize("pooling", [True, False], ids=["pooling", "no_pooling"])
+ENDINGS = pytest.mark.parametrize("ending", ["execute", "fetch", "cursor", "reuse", "connection"])
+
+
+def _script(end_tran: Reply | None = None) -> Callable[[Request, Session], Reply | None]:
+    """Answer like CAS: only a COMMIT ends the transaction of one of ``_TEXTS``."""
+
+    def script(request: Request, session: Session) -> Reply | None:
+        if request.function == "PREPARE_AND_EXECUTE" and request.sql in _TEXTS:
+            rs, later = _TEXTS[request.sql]
+            handle = session.allocate_handle()
+            session.results[handle] = Result(rs, 0)
+            session.status = IN_TRAN
+            body = execute_body(rs, handle=handle, inline=0, later_statements=[later])
+            return Reply(with_status(body, IN_TRAN))
+        if request.function == "END_TRAN" and session.status == IN_TRAN:
+            return end_tran
+        if request.function == "GET_LAST_INSERT_ID":
+            return Reply(ok_body(session.status) + b"\x00\x00\x00\x00")  # no value
+        return None
+
+    return script
+
+
+def _broker(end_tran: Reply | None = None, *, pooling: bool = True) -> Any:
+    return run_replay_broker(
+        _script(end_tran),
+        results={_LARGE: (_ROWS, 2)},
+        statement_pooling=int(pooling),
+        free_on_autocommit=True,
+    )
+
+
+def _ends(broker: ReplayBroker) -> list[bytes]:
+    """The END_TRAN requests since the first statement."""
+    requests = broker.requests
+    first = next(i for i, r in enumerate(requests) if r.function == "PREPARE_AND_EXECUTE")
+    return [r.args[0] for r in requests[first:] if r.function == "END_TRAN"]
+
+
+def _finish(d: _Driver, ending: str) -> None:
+    """Run a text and give up its result in one of the ways that must commit it."""
+    cursor = d.cursor()
+    d.execute(cursor, _INSERT_FIRST if ending == "execute" else _SELECT_FIRST)
+    if ending == "fetch":
+        d.run(cursor.fetchall())
+    elif ending == "cursor":
+        d.close(cursor)
+    elif ending == "reuse":
+        d.execute(cursor, "SELECT 1")
+    elif ending == "connection":
+        d.run(d.conn.close())
+
+
+@ASYNC
+@POOLING
+def test_a_text_without_rows_is_committed_by_execute(asynchronous: bool, pooling: bool) -> None:
+    with _broker(pooling=pooling) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            cursor = d.cursor()
+            for count, sql in enumerate((_INSERT_FIRST, _EMPTY_FIRST), 1):
+                d.execute(cursor, sql)
+                assert _ends(broker) == [_COMMIT] * count
+            assert d.run(cursor.fetchall()) == []
+            assert d.select(d.cursor()) == [(1,)]
+            assert len(_ends(broker)) == 2
+        finally:
+            d.teardown()
+
+
+@ASYNC
+@POOLING
+def test_a_text_with_rows_is_committed_after_the_last_page(
+    asynchronous: bool, pooling: bool
+) -> None:
+    with _broker(pooling=pooling) as broker:
+        d = _Driver(asynchronous, broker.port, True, {"fetch_size": 2})
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, _SELECT_FIRST)
+            assert d.run(cursor.fetchmany(4)) == _EXPECTED[:4]
+            assert _ends(broker) == []
+            assert d.run(cursor.fetchone()) == _EXPECTED[4]
+            assert _ends(broker) == [_COMMIT]
+            assert d.run(cursor.fetchone()) is None
+            assert _ends(broker) == [_COMMIT]
+        finally:
+            d.teardown()
+
+
+@ASYNC
+@ENDINGS
+def test_each_way_to_finish_a_text_commits_it_once(asynchronous: bool, ending: str) -> None:
+    with _broker() as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            _finish(d, ending)
+        finally:
+            d.teardown()
+        assert _ends(broker) == [_COMMIT]
+        functions = [r.function for r in broker.requests]
+        if ending == "reuse":  # the next statement could fail and roll the text back
+            statements = [i for i, r in enumerate(broker.requests) if r.sql]
+            assert functions.index("END_TRAN", statements[0]) < statements[1]
+
+
+@ASYNC
+@ENDINGS
+@pytest.mark.parametrize(
+    "reply",
+    [Reply(error_body(IN_TRAN, -10, "refused")), Reply(close=True)],
+    ids=["refused", "lost"],
+)
+def test_a_failed_commit_reaches_the_caller(asynchronous: bool, ending: str, reply: Reply) -> None:
+    with _broker(reply) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            with pytest.raises(DatabaseError if reply.body else OperationalError):
+                _finish(d, ending)
+            # A later statement could commit work that was reported as failed.
+            with pytest.raises(InterfaceError):
+                d.cursor()
+        finally:
+            d.teardown()
+        assert _ends(broker) == [_COMMIT]
+        sql = [r.sql for r in broker.requests if r.sql]
+        assert len(sql) == 1  # nothing is sent again
+
+
+@ASYNC
+def test_a_commit_that_the_server_answered_with_a_rollback_keeps_the_session(
+    asynchronous: bool,
+) -> None:
+    with _broker(Reply(error_body(OUT_TRAN, -10, "refused"))) as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            with pytest.raises(DatabaseError, match="refused"):
+                d.execute(d.cursor(), _INSERT_FIRST)
+        finally:
+            d.teardown()
+
+
+@ASYNC
+def test_the_commit_waits_for_another_cursor_that_still_reads(asynchronous: bool) -> None:
+    with _broker() as broker:
+        d = _Driver(asynchronous, broker.port, True, {"fetch_size": 2})
+        try:
+            reader, writer = d.cursor(), d.cursor()
+            d.execute(reader, _SELECT_FIRST)
+            assert d.run(reader.fetchone()) == (0,)
+            d.execute(writer, _INSERT_FIRST)
+            assert _ends(broker) == []
+            assert d.run(reader.fetchall()) == _EXPECTED[1:]
+            assert _ends(broker) == [_COMMIT]
+        finally:
+            d.teardown()
+
+
+@ASYNC
+def test_a_result_that_the_server_closed_does_not_delay_the_commit(asynchronous: bool) -> None:
+    with _broker() as broker:
+        d = _Driver(asynchronous, broker.port, True, {"fetch_size": 2})
+        try:
+            reader, writer = d.cursor(), d.cursor()
+            d.execute(reader, _LARGE)  # two of five rows
+            d.select(writer)  # commits, and closes the result of reader
+            d.execute(writer, _INSERT_FIRST)
+            assert _ends(broker) == [_COMMIT]
+        finally:
+            d.teardown()
+
+
+@ASYNC
+def test_a_large_select_sends_no_commit(asynchronous: bool) -> None:
+    with _broker() as broker:
+        d = _Driver(asynchronous, broker.port, True, {"fetch_size": 2})
+        try:
+            cursor = d.cursor()
+            assert d.select(cursor, _LARGE) == _EXPECTED
+            d.execute(cursor, _LARGE)
+            d.close(cursor)  # three rows unread
+        finally:
+            d.teardown()
+        functions = [r.function for r in broker.requests if r.function != "CHECK_CAS"]
+        assert functions[functions.index("PREPARE_AND_EXECUTE") :] == [
+            "PREPARE_AND_EXECUTE",
+            "FETCH",
+            "FETCH",
+            "PREPARE_AND_EXECUTE",
+            "CON_CLOSE",
+        ]
+
+
+@ASYNC
+def test_rollback_undoes_a_text_that_is_not_read(asynchronous: bool) -> None:
+    with _broker() as broker:
+        d = _Driver(asynchronous, broker.port, True)
+        try:
+            d.execute(d.cursor(), _SELECT_FIRST)
+            d.run(d.conn.rollback())
+        finally:
+            d.teardown()
+        assert _ends(broker) == [_ROLLBACK]
+
+
+@ASYNC
+def test_manual_commit_mode_leaves_the_text_to_the_caller(asynchronous: bool) -> None:
+    with _broker() as broker:
+        d = _Driver(asynchronous, broker.port, False)
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, _INSERT_FIRST)
+            assert d.select(cursor, _SELECT_FIRST) == _EXPECTED
+            d.close(cursor)
+        finally:
+            d.teardown()
+        assert _ends(broker) == []
