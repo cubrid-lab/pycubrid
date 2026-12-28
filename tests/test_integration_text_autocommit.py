@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import uuid
 from collections.abc import Iterator
 from typing import cast
@@ -88,3 +89,26 @@ async def test_a_text_whose_rows_nobody_reads_is_committed_by_close(
     finally:
         await adapter.close_connection(connection)
     assert _added(table) == int(autocommit)
+
+
+@pytest.mark.asyncio
+async def test_a_new_select_is_read_to_its_end_while_a_text_waits_for_its_commit(
+    adapter: ParityAdapter, table: str
+) -> None:
+    connection = await adapter.connect()
+    try:
+        await adapter.set_autocommit(connection, True)
+        cursor = adapter.cursor(connection)
+        await adapter.execute(cursor, f"SELECT 1; {_INSERT}".format(t=table))
+        del cursor  # collected without close(), which commits nothing
+        gc.collect()
+        assert _added(table) == 0
+        reader = adapter.cursor(connection)
+        # More rows than one reply holds. This session sees the row of the open text too.
+        tables = ", ".join(f"{table} {alias}" for alias in "abcd")
+        old_rows = " AND ".join(f"{alias}.i >= 0" for alias in "abcd")
+        await adapter.execute(reader, f"SELECT a.i FROM {tables} WHERE {old_rows}")
+        assert len(await adapter.fetchall(reader)) == 8**4
+        assert _added(table) == 1
+    finally:
+        await adapter.close_connection(connection)

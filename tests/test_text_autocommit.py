@@ -7,9 +7,10 @@ or ``SELECT 1; INSERT ...``, also when the last row has been fetched.
 from __future__ import annotations
 
 import asyncio
+import gc
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -272,6 +273,33 @@ def test_a_result_that_the_server_closed_does_not_delay_the_commit(asynchronous:
 
 
 @ASYNC
+@POOLING
+@pytest.mark.parametrize("pending", ["collected cursor", "schema result"])
+def test_the_commit_waits_for_a_new_select_that_has_rows_to_fetch(
+    asynchronous: bool, pooling: bool, pending: str
+) -> None:
+    with _broker(pooling=pooling) as broker:
+        d = _Driver(asynchronous, broker.port, True, {"fetch_size": 2})
+        try:
+            cursor = d.cursor()
+            d.execute(cursor, _SELECT_FIRST)
+            if pending == "schema result":  # it delays the COMMIT until the next statement
+                d.run(d.conn.get_schema_info(1))
+                d.run(cursor.fetchall())
+            del cursor
+            gc.collect()
+            assert _ends(broker) == []
+            reader = d.cursor()
+            d.execute(reader, _LARGE)  # two of five rows
+            assert _ends(broker) == []
+            assert d.run(reader.fetchall()) == _EXPECTED  # the last page commits both
+            assert _ends(broker) == []
+            assert d.conn._cas_info[0] == OUT_TRAN
+        finally:
+            d.teardown()
+
+
+@ASYNC
 def test_a_large_select_sends_no_commit(asynchronous: bool) -> None:
     with _broker() as broker:
         d = _Driver(asynchronous, broker.port, True, {"fetch_size": 2})
@@ -305,29 +333,76 @@ def test_rollback_undoes_a_text_that_is_not_read(asynchronous: bool) -> None:
 
 
 @ASYNC
+@pytest.mark.parametrize("request_", [_COMMIT, _ROLLBACK], ids=["commit", "rollback"])
 @pytest.mark.parametrize("ending", ["statement", "connection", "context"])
-def test_nothing_commits_a_text_after_a_refused_rollback(asynchronous: bool, ending: str) -> None:
+def test_nothing_commits_a_text_after_a_refused_commit_or_rollback(
+    asynchronous: bool, ending: str, request_: bytes
+) -> None:
+    commits = request_ == _COMMIT
     with _broker(Reply(error_body(IN_TRAN, -10, "refused"))) as broker:
         d = _Driver(asynchronous, broker.port, True)
         try:
             cursor = d.cursor()
             d.execute(cursor, _SELECT_FIRST)
             if ending == "context":
-                error = ValueError("body")
                 exit_ = d.conn.__aexit__ if asynchronous else d.conn.__exit__
-                d.run(exit_(ValueError, error, None))
-                assert "rollback" in str(error.__notes__)
+                if commits:
+                    with pytest.raises(DatabaseError, match="refused"):
+                        d.run(exit_(None, None, None))
+                else:
+                    error = ValueError("body")
+                    d.run(exit_(ValueError, error, None))
+                    assert "rollback" in str(error.__notes__)
             else:
                 with pytest.raises(DatabaseError, match="refused"):
-                    d.run(d.conn.rollback())
+                    d.run(d.conn.commit() if commits else d.conn.rollback())
             if ending == "statement":  # with autocommit on, the server would commit both
                 with pytest.raises(InterfaceError):
                     d.execute(cursor, "SELECT 1")
             d.run(d.conn.close())
         finally:
             d.teardown()
-        assert _ends(broker) == [_ROLLBACK]
+        assert _ends(broker) == [request_]
         assert len([r.sql for r in broker.requests if r.sql]) == 1
+
+
+def test_a_context_does_not_commit_when_its_rollback_is_cancelled_before_it_is_sent() -> None:
+    with _broker() as broker:
+        d = _Driver(True, broker.port, True)
+
+        async def leave() -> None:
+            async with d.conn._lock:  # another task uses the connection
+                task = asyncio.create_task(d.conn.__aexit__(ValueError, ValueError("body"), None))
+                await asyncio.sleep(0)
+                task.cancel()
+                await asyncio.sleep(0)
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        try:
+            d.execute(d.cursor(), _SELECT_FIRST)
+            d.run(leave())
+        finally:
+            d.teardown()
+        assert _ends(broker) == []
+        assert broker.requests[-1].function == "CON_CLOSE"
+
+
+def test_a_context_does_not_commit_when_its_rollback_is_interrupted_before_it_is_sent() -> None:
+    with _broker() as broker:
+        d = _Driver(False, broker.port, True)
+        lock = MagicMock(wraps=d.conn._session_lock)
+        lock.__enter__.side_effect = [KeyboardInterrupt, *[None] * 50]
+        lock.__exit__.return_value = None
+        try:
+            d.execute(d.cursor(), _SELECT_FIRST)
+            d.conn._session_lock = lock
+            with pytest.raises(KeyboardInterrupt):
+                d.conn.__exit__(ValueError, ValueError("body"), None)
+        finally:
+            d.teardown()
+        assert _ends(broker) == []
+        assert broker.requests[-1].function == "CON_CLOSE"
 
 
 def test_a_rollback_refused_by_the_setup_gate_keeps_the_new_session() -> None:

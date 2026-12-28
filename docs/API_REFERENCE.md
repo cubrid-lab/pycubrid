@@ -322,6 +322,8 @@ collected without `close()` is released the same way
 ([deferred close](PROTOCOL.md), #488). If the CAS recycled its session after an earlier
 out-of-transaction reply, the request is preceded by the verified reconnect
 described in [CAS recycled at a transaction boundary](CONNECTION.md#cas-recycled-at-a-transaction-boundary).
+If the server refuses it while a [text of several statements](CONNECTION.md#several-statements-in-one-text)
+waits for its `COMMIT`, the connection is closed too.
 
 **Raises:** `InterfaceError` if the connection is closed.
 

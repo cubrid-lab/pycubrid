@@ -452,7 +452,8 @@ conn.autocommit = True
 returns the result of the first one. After some of these texts the server does not
 commit by itself, even with autocommit on. The driver then sends one `COMMIT`:
 
-- in `execute()`, when the first statement returns no rows;
+- in `execute()`, when no row is left to fetch, for example because the first statement
+  returns none;
 - otherwise in the fetch call that reads its last row from the server, or when the
   cursor is closed or executes again, or when the connection is closed.
 
@@ -463,7 +464,8 @@ too. The text is never sent again. Other statements cost no extra round trip.
 Limits:
 
 - A `COMMIT` ends the open results of the connection. While another cursor still
-  has rows to fetch, the driver waits until they are read or that cursor is closed.
+  has rows to fetch, also one that executed later, the driver waits until they are read
+  or that cursor is closed.
 - An open result of `get_schema_info()` delays the `COMMIT` too. Closing that result does
   not send it: the next statement on the connection, or closing the connection, commits.
 - Until the `COMMIT`, the work can be lost: when another statement on the connection
@@ -472,8 +474,8 @@ Limits:
   Collecting a cursor without `close()` commits nothing by itself.
 - Until the `COMMIT`, `rollback()` undoes the text. A connection pool can call it when a
   connection is returned: SQLAlchemy does, also with `isolation_level="AUTOCOMMIT"`. Read
-  or close the result first. If the server refuses the `rollback()`, it raises and the
-  connection is closed, so that nothing commits the text later.
+  or close the result first. If the server refuses the `rollback()`, or a `commit()` that you
+  call, it raises and the connection is closed, so that nothing commits the text later.
 - A `COMMIT` or `ROLLBACK` after a `SELECT` in the same text closes the result of
   the `SELECT`, with autocommit on or off. `execute()` or a fetch then raises, although
   a `COMMIT` in the text has committed the work before it, or a fetch returns a row of

@@ -770,13 +770,10 @@ class ConnectionCommonMixin:
         was just answered. A COMMIT closes results, so it waits while a cursor
         has rows to fetch, except when the connection is ``closing``.
         """
-        if (
-            isinstance(packet, PrepareAndExecutePacket)
-            and packet.auto_commit
-            and len(packet.result_infos) > 1
-            and self._transaction_is_open()
-        ):
-            self._text_uncommitted = True
+        if isinstance(packet, PrepareAndExecutePacket):
+            if packet.auto_commit and len(packet.result_infos) > 1 and self._transaction_is_open():
+                self._text_uncommitted = True
+            # Its cursor takes the result over later, so the check of the cursors misses it.
             if packet.columns and len(packet.rows) < packet.total_tuple_count:
                 return False
         if not (self._text_uncommitted and self._connected):

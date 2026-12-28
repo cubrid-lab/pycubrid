@@ -597,24 +597,14 @@ class AsyncConnection(ConnectionCommonMixin):
         await self._wait_for_setup_if_needed()
         async with self._lock:
             self._ensure_connected()
-            await self._end_transaction_locked(CommitPacket())
+            await self._end_transaction_or_drop_locked(CommitPacket())
 
     async def rollback(self) -> None:
-        """Roll back the current transaction.
-
-        With autocommit on, a text of several statements can still wait for its
-        COMMIT. If the server does not undo it here, the connection is closed:
-        the next statement or ``close()`` would otherwise commit it.
-        """
+        """Roll back the current transaction."""
         await self._wait_for_setup_if_needed()
         async with self._lock:
             self._ensure_connected()
-            try:
-                await self._end_transaction_locked(RollbackPacket())
-            except BaseException:
-                if self._text_uncommitted:
-                    self._drop_connection()
-                raise
+            await self._end_transaction_or_drop_locked(RollbackPacket())
 
     async def _close_open_query_handles_locked(self) -> None:
         """Async counterpart of ``Connection._close_open_query_handles`` (#485)."""
@@ -919,6 +909,9 @@ class AsyncConnection(ConnectionCommonMixin):
                     await self.rollback()
                 except Exception as rollback_error:
                     _note_context_rollback_failure(exc, rollback_error)
+                finally:
+                    # Interrupted before it was sent: close() must not commit the work.
+                    self._text_uncommitted = False
         finally:
             await self.close()
 
@@ -1127,6 +1120,21 @@ class AsyncConnection(ConnectionCommonMixin):
         await self._wait_for_setup_if_needed()
         async with self._lock:
             await self._commit_text_locked()
+
+    async def _end_transaction_or_drop_locked(self, packet: CommitPacket | RollbackPacket) -> None:
+        """End the transaction for ``commit()`` or ``rollback()``.
+
+        With autocommit on, a text of several statements can still wait for its
+        COMMIT. If the request fails and the text is still open, the connection is
+        closed: the next statement or ``close()`` would otherwise commit work that
+        was reported as failed or that the caller wanted undone.
+        """
+        try:
+            await self._end_transaction_locked(packet)
+        except BaseException:
+            if self._text_uncommitted:
+                self._drop_connection()
+            raise
 
     async def _end_transaction_locked(self, packet: CommitPacket | RollbackPacket) -> None:
         # Verify an OUT_TRAN CAS first: a replaced session has no schema or
