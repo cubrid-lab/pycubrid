@@ -17,6 +17,7 @@ def mock_connection() -> MagicMock:
     conn = MagicMock()
     # A pooling-off broker: CLOSE_REQ is sent, never deferred (#488).
     conn._defer_close = MagicMock(return_value=False)
+    conn._text_uncommitted = False
     conn.autocommit = False
     conn._connected = True
     conn._record_reply_cas_info(b"\x01\x01\x02\x03")
@@ -60,6 +61,7 @@ async def test_async_executemany_empty_resets_stale_result_state() -> None:
     conn = MagicMock()
     # A pooling-off broker: CLOSE_REQ is sent, never deferred (#488).
     conn._defer_close = MagicMock(return_value=False)
+    conn._text_uncommitted = False
     conn.autocommit = False
     conn._connected = True
     conn._record_reply_cas_info(b"\x01\x01\x02\x03")

@@ -297,7 +297,7 @@ Called automatically by the constructor. Calling on an already-connected instanc
 def close(self) -> None
 ```
 
-Close the connection and all tracked cursors. Sends a `CloseDatabasePacket` to the server. Calling on an already-closed connection is a no-op. After `close()`, any further method calls will raise `InterfaceError`.
+Close the connection and all tracked cursors. Sends a `CloseDatabasePacket` to the server. Calling on an already-closed connection is a no-op. After `close()`, any further method calls will raise `InterfaceError`. With autocommit on, it first commits a [text of several statements](CONNECTION.md#several-statements-in-one-text) that the server left open, and raises after closing if that fails.
 
 ```python
 conn = pycubrid.connect(database="testdb")
@@ -322,6 +322,8 @@ collected without `close()` is released the same way
 ([deferred close](PROTOCOL.md), #488). If the CAS recycled its session after an earlier
 out-of-transaction reply, the request is preceded by the verified reconnect
 described in [CAS recycled at a transaction boundary](CONNECTION.md#cas-recycled-at-a-transaction-boundary).
+If the server refuses it while a [text of several statements](CONNECTION.md#several-statements-in-one-text)
+waits for its `COMMIT`, the connection is closed too.
 
 **Raises:** `InterfaceError` if the connection is closed.
 
@@ -334,7 +336,9 @@ def rollback(self) -> None
 ```
 
 Roll back the current transaction. Sends `CLOSE_REQ` for query handles still
-held by unclosed cursors, then a `RollbackPacket` to the server (#485).
+held by unclosed cursors, then a `RollbackPacket` to the server (#485). If the server refuses it
+while a [text of several statements](CONNECTION.md#several-statements-in-one-text) waits for its
+`COMMIT`, the connection is closed too.
 
 **Raises:** `InterfaceError` if the connection is closed.
 
@@ -609,7 +613,7 @@ def autocommit(self) -> bool
 def autocommit(self, value: bool) -> None
 ```
 
-Get or set the auto-commit mode. When enabled, each statement is committed immediately. Setting this property sends a `SetDbParameterPacket` and `CommitPacket` to flush the transaction state on the server. Both take effect on one CAS session: if the CAS is recycled between them, the new value is restored on the replacement session before the `COMMIT` is sent there (at most one reconnect per call). If the `COMMIT` fails, the connection is closed, the previous value is kept and `OperationalError` is raised with the cause chained (#551).
+Get or set the auto-commit mode. When enabled, each statement is committed immediately; for a text of several statements see [Several statements in one text](CONNECTION.md#several-statements-in-one-text). Setting this property sends a `SetDbParameterPacket` and `CommitPacket` to flush the transaction state on the server. Both take effect on one CAS session: if the CAS is recycled between them, the new value is restored on the replacement session before the `COMMIT` is sent there (at most one reconnect per call). If the `COMMIT` fails, the connection is closed, the previous value is kept and `OperationalError` is raised with the cause chained (#551).
 
 ```python
 conn = pycubrid.connect(database="testdb")
@@ -1143,9 +1147,9 @@ raises the same errors. A `ROLLBACK` in the text, also one to a savepoint, makes
 the value unavailable too, and the driver commits the work that it did not undo.
 With autocommit off, do not fetch after such a text: the server can send a row of
 a later statement as the value.
-In a text such as `INSERT ...; CALL ...` the server
-leaves the work of both statements uncommitted: call `commit()` after it, or
-send the `CALL` on its own.
+After a text such as `INSERT ...; CALL ...` the driver commits too, as described in
+[Several statements in one text](CONNECTION.md#several-statements-in-one-text), but
+the value of the `CALL` is not returned.
 
 ```python
 cur.callproc("my_procedure", [1, "hello"])
@@ -1181,7 +1185,7 @@ DB-API no-op. Accepted for compatibility.
 def close(self) -> None
 ```
 
-Close the cursor and release the active query handle. Calling on an already-closed cursor is a no-op.
+Close the cursor and release the active query handle. Calling on an already-closed cursor is a no-op. With autocommit on, it can commit a [text of several statements](CONNECTION.md#several-statements-in-one-text), and raises if that fails.
 
 ---
 

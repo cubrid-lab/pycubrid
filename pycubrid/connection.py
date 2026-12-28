@@ -401,7 +401,12 @@ class Connection(ConnectionCommonMixin):
         # Closing never reconnects: a CAS that already went away needs no
         # CLOSE_REQ or CLOSE_DATABASE, and failures here are best effort.
         self._implicit_reconnect_suspended += 1
+        commit_error: Exception | None = None
         try:
+            try:
+                self._commit_text_locked(closing=True)
+            except Exception as exc:  # raised below, once the socket is closed
+                commit_error = exc
             for cursor in list(self._cursors):
                 try:
                     cursor.close()
@@ -421,6 +426,8 @@ class Connection(ConnectionCommonMixin):
             self._statement_pooling = None
             if _timing is not None:
                 _timing.record_close(time.perf_counter_ns() - _start)
+        if commit_error is not None:
+            raise commit_error
 
     def _drop_connection(self) -> None:
         """Retire a physical session under the same lock as prepared sends."""
@@ -433,14 +440,19 @@ class Connection(ConnectionCommonMixin):
         self._ensure_connected()
         _LOGGER.debug("commit")
         with self._session_lock:
-            self._end_transaction_locked(CommitPacket())
+            self._end_transaction_or_drop_locked(CommitPacket())
 
     def rollback(self) -> None:
         """Roll back the current transaction."""
-        self._ensure_connected()
-        _LOGGER.debug("rollback")
-        with self._session_lock:
-            self._end_transaction_locked(RollbackPacket())
+        try:
+            self._ensure_connected()
+            _LOGGER.debug("rollback")
+            with self._session_lock:
+                self._end_transaction_or_drop_locked(RollbackPacket())
+        except BaseException:
+            # Interrupted before it was sent: close() must not commit the work.
+            self._text_discarded = True
+            raise
 
     def _close_open_query_handles(self) -> None:
         """Send CLOSE_REQ for query handles still held by tracked cursors (#485).
@@ -831,6 +843,9 @@ class Connection(ConnectionCommonMixin):
                     self.rollback()
                 except Exception as rollback_error:
                     _note_context_rollback_failure(exc, rollback_error)
+                finally:
+                    # Interrupted before it was sent: close() must not commit the work.
+                    self._text_discarded = True
         finally:
             self.close()
 
@@ -904,6 +919,7 @@ class Connection(ConnectionCommonMixin):
                 bound_generation=bound_generation,
             )
             self._finish_autocommit_call_locked(packet)
+            self._commit_text_locked(packet)
             return packet
 
     def _finish_autocommit_call_locked(self, packet: Any) -> None:
@@ -941,6 +957,47 @@ class Connection(ConnectionCommonMixin):
                 self._defer_call_close(packet)
             raise
         self._keep_call_value(packet, fetch, failures[0] if failures else None)
+
+    def _commit_text_locked(self, packet: Any = None, *, closing: bool = False) -> None:
+        """Commit an autocommitted text that the server left uncommitted, once it is read.
+
+        This runs under the same lock hold as ``packet``, so no other thread can
+        end the transaction in between. If the COMMIT fails, the session is
+        retired: a later statement could otherwise commit work that was
+        reported as failed.
+        """
+        if not self._text_needs_commit(packet, closing=closing):
+            return
+        try:
+            self._end_transaction_locked(CommitPacket())
+        except BaseException:
+            if self._transaction_is_open():
+                self._drop_connection()
+            elif isinstance(packet, PrepareAndExecutePacket):
+                self._defer_call_close(packet)
+            raise
+        if isinstance(packet, PrepareAndExecutePacket):
+            self._retire_reply_handle(packet)
+
+    def _commit_read_text(self) -> None:
+        """Commit such a text after a cursor gave up its result."""
+        with self._session_lock:
+            self._commit_text_locked()
+
+    def _end_transaction_or_drop_locked(self, packet: CommitPacket | RollbackPacket) -> None:
+        """End the transaction for ``commit()`` or ``rollback()``.
+
+        With autocommit on, a text of several statements can still wait for its
+        COMMIT. If the request fails and the text is still open, the connection is
+        closed: the next statement or ``close()`` would otherwise commit work that
+        was reported as failed or that the caller wanted undone.
+        """
+        try:
+            self._end_transaction_locked(packet)
+        except BaseException:
+            if self._text_uncommitted:
+                self._drop_connection()
+            raise
 
     def _end_transaction_locked(self, packet: CommitPacket | RollbackPacket) -> None:
         # Verify an OUT_TRAN CAS first: a replaced session has no schema or

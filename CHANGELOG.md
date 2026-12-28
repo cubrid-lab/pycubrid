@@ -26,8 +26,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Stored procedures:** With autocommit on, the work of `callproc()`, `execute("CALL ...")` and
   `EVALUATE` is committed before the call returns, in the sync and the async driver. It used to be
   committed only once the value was fetched, so a procedure whose value nobody read was rolled
-  back when the connection closed. Each such call costs one more round trip. A `CALL` that follows
-  another statement in the same SQL text still needs `commit()`.
+  back when the connection closed. Each such call costs one more round trip ([PR #1401](https://github.com/cubrid-lab/pycubrid/pull/1401)) by @yeongseon.
+
+- **Several statements in one text:** With autocommit on, the work of a text such as
+  `INSERT ...; SELECT 1` or `SELECT ...; INSERT ...`, which the server leaves uncommitted, is now
+  committed once the rows of the first statement are read, or the cursor or connection is closed.
+  A `COMMIT` that fails, or a connection lost before it, raises, also from `close()`; a `commit()` or
+  `rollback()` that the server refuses closes the connection, so that nothing commits the text later ([PR #1405](https://github.com/cubrid-lab/pycubrid/pull/1405)) by @yeongseon.
 
 ## [1.18.1] - 2026-12-08
 

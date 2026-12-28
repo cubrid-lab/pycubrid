@@ -294,7 +294,7 @@ def connect(self) -> None
 def close(self) -> None
 ```
 
-연결과 추적 중인 모든 커서를 닫습니다. 서버로 `CloseDatabasePacket`을 보냅니다. 이미 닫힌 연결에서 호출하면 no-op입니다. `close()` 이후 다른 메서드 호출은 `InterfaceError`를 발생시킵니다.
+연결과 추적 중인 모든 커서를 닫습니다. 서버로 `CloseDatabasePacket`을 보냅니다. 이미 닫힌 연결에서 호출하면 no-op입니다. `close()` 이후 다른 메서드 호출은 `InterfaceError`를 발생시킵니다. autocommit이 켜져 있으면 서버가 열어 둔 [여러 문이 든 텍스트](CONNECTION.md#한-텍스트에-여러-문이-있을-때)를 먼저 커밋하고, 실패하면 연결을 닫은 뒤 예외를 발생시킵니다.
 
 ```python
 conn = pycubrid.connect(database="testdb")
@@ -317,7 +317,8 @@ def commit(self) -> None
 다음 문장에 실려 가며, `close()` 없이 수거된 커서도 같은 방식으로 해제됩니다
 ([지연 닫기](PROTOCOL.md), #488). 이전 트랜잭션 밖 응답 뒤 CAS가 세션을 재활용했다면 요청 전에
 [트랜잭션 경계에서 CAS가 재활용되는 경우](CONNECTION.md#트랜잭션-경계에서-cas가-재활용되는-경우)에
-설명한 검증된 재접속이 먼저 수행됩니다.
+설명한 검증된 재접속이 먼저 수행됩니다. [여러 문이 있는 텍스트](CONNECTION.md#한-텍스트에-여러-문이-있을-때)가
+`COMMIT`을 기다리는 동안 서버가 커밋을 거부하면 연결도 닫힙니다.
 
 **발생:** 연결이 닫혔으면 `InterfaceError`.
 
@@ -330,7 +331,8 @@ def rollback(self) -> None
 ```
 
 현재 트랜잭션을 롤백합니다. 닫히지 않은 커서가 가진 쿼리 핸들에 `CLOSE_REQ`를
-보낸 뒤 서버로 `RollbackPacket`을 보냅니다(#485).
+보낸 뒤 서버로 `RollbackPacket`을 보냅니다(#485). [여러 문이 있는 텍스트](CONNECTION.md#한-텍스트에-여러-문이-있을-때)가
+`COMMIT`을 기다리는 동안 서버가 롤백을 거부하면 연결도 닫힙니다.
 
 **발생:** 연결이 닫혔으면 `InterfaceError`.
 
@@ -603,7 +605,7 @@ def autocommit(self) -> bool
 def autocommit(self, value: bool) -> None
 ```
 
-자동 커밋 모드를 조회하거나 설정합니다. 활성화되면 각 문장이 즉시 커밋됩니다. 이 속성을 설정하면 서버에서 트랜잭션 상태를 플러시하기 위해 `SetDbParameterPacket`과 `CommitPacket`을 보냅니다. 두 요청은 하나의 CAS 세션에 적용됩니다. 그 사이 CAS가 재활용되면 대체 세션에 새 값을 먼저 복원한 뒤 그 세션으로 `COMMIT`을 보냅니다(호출당 재접속은 최대 한 번). `COMMIT`이 실패하면 연결을 닫고 이전 값을 유지하며 원인을 연결한 `OperationalError`를 발생시킵니다(#551).
+자동 커밋 모드를 조회하거나 설정합니다. 활성화되면 각 문장이 즉시 커밋됩니다. 여러 문이 든 텍스트는 [한 텍스트에 여러 문이 있을 때](CONNECTION.md#한-텍스트에-여러-문이-있을-때)를 참고하십시오. 이 속성을 설정하면 서버에서 트랜잭션 상태를 플러시하기 위해 `SetDbParameterPacket`과 `CommitPacket`을 보냅니다. 두 요청은 하나의 CAS 세션에 적용됩니다. 그 사이 CAS가 재활용되면 대체 세션에 새 값을 먼저 복원한 뒤 그 세션으로 `COMMIT`을 보냅니다(호출당 재접속은 최대 한 번). `COMMIT`이 실패하면 연결을 닫고 이전 값을 유지하며 원인을 연결한 `OperationalError`를 발생시킵니다(#551).
 
 ```python
 conn = pycubrid.connect(database="testdb")
@@ -1102,9 +1104,9 @@ def callproc(
 않으며, 값을 가져오면 같은 예외가 발생합니다. 텍스트 안에 `ROLLBACK`이 있으면
 (세이브포인트로 되돌리는 것도 포함) 값을 가져올 수 없고, 드라이버는 되돌려지지 않은 작업을
 커밋합니다. autocommit이 꺼져 있을 때는 이런 텍스트 뒤에 값을 가져오지 마십시오. 서버가
-뒤에 있는 문의 행을 값으로 보낼 수 있습니다. `INSERT ...; CALL ...` 같은 텍스트에서는
-서버가 두 문의 작업을 모두 커밋하지 않은 채로 둡니다. 실행한 뒤 `commit()`을 호출하거나
-`CALL`을 따로 실행하십시오.
+뒤에 있는 문의 행을 값으로 보낼 수 있습니다. `INSERT ...; CALL ...` 같은 텍스트
+뒤에도 드라이버가 커밋하지만([한 텍스트에 여러 문이 있을 때](CONNECTION.md#한-텍스트에-여러-문이-있을-때)
+참고) `CALL`의 값은 돌려주지 않습니다.
 
 ```python
 cur.callproc("my_procedure", [1, "hello"])
@@ -1140,7 +1142,7 @@ DB-API no-op. 호환성을 위해 받아들입니다.
 def close(self) -> None
 ```
 
-커서를 닫고 활성 쿼리 핸들을 해제합니다. 이미 닫힌 커서에서 호출하면 no-op입니다.
+커서를 닫고 활성 쿼리 핸들을 해제합니다. 이미 닫힌 커서에서 호출하면 no-op입니다. autocommit이 켜져 있으면 [여러 문이 든 텍스트](CONNECTION.md#한-텍스트에-여러-문이-있을-때)를 커밋할 수 있고, 실패하면 예외를 발생시킵니다.
 
 ---
 
