@@ -459,10 +459,15 @@ def _single_int(name: str, value: int) -> ResultSet:
     return ResultSet(name, (Column(name, CUBRIDDataType.INT, precision=10),), ((int_(value),),))
 
 
-def execute_body(rs: ResultSet, *, handle: int, inline: int) -> bytes:
+def execute_body(
+    rs: ResultSet, *, handle: int, inline: int, later_statements: Sequence[int] = ()
+) -> bytes:
     """A ``PREPARE_AND_EXECUTE`` reply for ``rs`` with only ``inline`` rows inline."""
     return prepare_and_execute_reply(
-        replace(rs, rows=rs.rows[:inline]), query_handle=handle, total=len(rs.rows)
+        replace(rs, rows=rs.rows[:inline]),
+        query_handle=handle,
+        total=len(rs.rows),
+        later_statements=later_statements,
     ).data
 
 

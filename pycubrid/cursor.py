@@ -72,12 +72,14 @@ class Cursor(_CursorBase):
         self._query_handle: int | None = None
         # Physical session generation the query handle was opened on (#488).
         self._handle_generation = 0
+        # The connection's count of ended transactions when the result was opened.
+        self._handle_transaction = 0
         self._columns: list[ColumnMetaData] = []
         self._rows: list[tuple[Any, ...]] = []
         self._row_index: int = 0
         self._fetched_count: int = 0  # total rows fetched from server (absolute position)
         # DataError raised by a fetch page of the current result set (#507).
-        self._page_error: DataError | None = None
+        self._page_error: Exception | None = None
         self._statement_type: int = 0
         self._total_tuple_count: int = 0
         self._lastrowid: int | None = None
@@ -158,12 +160,15 @@ class Cursor(_CursorBase):
         if not self._connection._defer_close(handle, self._handle_generation):
             self._connection._send_and_receive(CloseQueryPacket(handle))
         self._query_handle = None
+        if self._connection._text_uncommitted:
+            self._connection._commit_read_text()
 
     def close(self) -> None:
         """Close the cursor and release the active query handle if present."""
         if self._closed:
             return
         _LOGGER.debug("cursor.close (handle=%s)", self._query_handle)
+        was_connected = self._connection._connected
         try:
             handle = self._query_handle
             if handle is not None:
@@ -171,12 +176,18 @@ class Cursor(_CursorBase):
                 if not self._connection._defer_close(handle, self._handle_generation):
                     self._connection._send_and_receive(CloseQueryPacket(handle))
         except (InterfaceError, OperationalError, OSError):
-            pass
+            # A connection lost by this CLOSE_REQ also loses a text that waits for its COMMIT.
+            lost = was_connected and not self._connection._connected
+            if lost and self._connection._text_uncommitted:
+                raise
         finally:
             self._query_handle = None
             self._closed = True
             self._invalidated_by_reconnect = False
             self._connection._cursors.discard(self)
+        # The caller gave up the rest of the rows; a failed COMMIT is not swallowed.
+        if self._connection._text_uncommitted:
+            self._connection._commit_read_text()
 
     def execute(
         self,
@@ -250,6 +261,7 @@ class Cursor(_CursorBase):
 
         self._query_handle = None if packet._query_handle_retired else packet.query_handle
         self._handle_generation = self._connection._physical_generation
+        self._handle_transaction = self._connection._transactions_ended
         self._statement_type = packet.statement_type
         self._columns = list(packet.columns)
         self._description = self._build_description(self._columns)
@@ -257,7 +269,7 @@ class Cursor(_CursorBase):
         self._rows = list(packet.rows)
         self._row_index = 0
         self._fetched_count = len(packet.rows)
-        self._page_error = None
+        self._page_error = packet.value_error
         self._lastrowid = None
 
         if packet.statement_type == CUBRIDStatementType.SELECT:

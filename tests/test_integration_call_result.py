@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import uuid
 from typing import cast
 
 import pytest
@@ -98,3 +99,57 @@ async def test_evaluate_collection_decodes_with_decode_collections_async() -> No
         assert await cursor.fetchall() == [([1, 2],)]
     finally:
         await connection.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("autocommit", [True, False], ids=["autocommit", "manual"])
+async def test_the_work_of_a_call_is_kept_only_when_it_is_committed(
+    adapter: ParityAdapter, autocommit: bool
+) -> None:
+    """``add_user`` is a built-in method, so no Java stored procedure is needed."""
+    user = "PYCUBRID_%s" % uuid.uuid4().hex[:12].upper()
+    connection = await adapter.connect()
+    try:
+        await adapter.set_autocommit(connection, autocommit)
+        cursor = adapter.cursor(connection)
+        await adapter.execute(cursor, "CALL add_user('%s', '') ON CLASS db_user" % user)
+    finally:
+        await adapter.close_connection(connection)  # nobody fetched the value
+
+    with pycubrid.connect(**connect_kwargs(), autocommit=True) as observer:
+        cursor_ = observer.cursor()
+        cursor_.execute("SELECT COUNT(*) FROM db_user WHERE name = ?", (user,))
+        (found,) = cursor_.fetchone() or (0,)
+        if found:
+            cursor_.execute("DROP USER %s" % user)
+    assert found == (1 if autocommit else 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "call", ["EVALUATE 1", "CALL find_user('dba') ON CLASS db_user"], ids=["evaluate", "call"]
+)
+async def test_a_batch_that_closed_the_value_does_not_raise(
+    adapter: ParityAdapter, call: str
+) -> None:
+    """An INSERT that commits the text, or a ROLLBACK, closes the value before its FETCH."""
+    table = "pycubrid_%s" % uuid.uuid4().hex[:12]
+    with pycubrid.connect(**connect_kwargs(), autocommit=True) as observer:
+        cursor_ = observer.cursor()
+        cursor_.execute("CREATE TABLE %s (a INT)" % table)
+        try:
+            connection = await adapter.connect()
+            try:
+                await adapter.set_autocommit(connection, True)
+                cursor = adapter.cursor(connection)
+                insert = "INSERT INTO %s VALUES (%%d)" % table
+                await adapter.execute(cursor, "%s; %s" % (call, insert % 1))
+                undone = "%s; %s; ROLLBACK" % (call, insert % 9)
+                await adapter.execute(cursor, undone)
+                await adapter.execute(cursor, "%s; %s; SELECT 5" % (undone, insert % 2))
+            finally:
+                await adapter.close_connection(connection)
+            cursor_.execute("SELECT a FROM %s ORDER BY a" % table)
+            assert cursor_.fetchall() == [(1,), (2,)]
+        finally:
+            cursor_.execute("DROP TABLE %s" % table)

@@ -678,7 +678,7 @@ class CursorParamsMixin(Generic[_ConnT]):
     _rows: list[tuple[Any, ...]]
     _row_index: int
     _fetched_count: int
-    _page_error: DataError | None
+    _page_error: Exception | None
     _total_tuple_count: int
     _query_handle: int | None
     _rowcount: int
