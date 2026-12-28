@@ -504,6 +504,8 @@ class ConnectionCommonMixin:
         # Whether an autocommitted text of several statements left the current
         # transaction open, and how many transactions the server has ended.
         self._text_uncommitted = False
+        # The caller asked to undo that text, but the ROLLBACK was interrupted before it was sent.
+        self._text_discarded = False
         self._transactions_ended = 0
         # Depth of scopes (close, implicit-reconnect setup) whose requests must
         # never probe or reconnect; a counter so overlapping scopes nest safely.
@@ -773,10 +775,11 @@ class ConnectionCommonMixin:
         if isinstance(packet, PrepareAndExecutePacket):
             if packet.auto_commit and len(packet.result_infos) > 1 and self._transaction_is_open():
                 self._text_uncommitted = True
+                self._text_discarded = False
             # Its cursor takes the result over later, so the check of the cursors misses it.
             if packet.columns and len(packet.rows) < packet.total_tuple_count:
                 return False
-        if not (self._text_uncommitted and self._connected):
+        if not (self._text_uncommitted and self._connected) or self._text_discarded:
             return False
         if packet is not None and not isinstance(packet, (PrepareAndExecutePacket, FetchPacket)):
             return False  # e.g. the CLOSE_REQ that rollback() sends first

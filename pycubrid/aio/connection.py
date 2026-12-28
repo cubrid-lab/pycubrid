@@ -608,7 +608,7 @@ class AsyncConnection(ConnectionCommonMixin):
                 await self._end_transaction_or_drop_locked(RollbackPacket())
         except BaseException:
             # Interrupted before it was sent: close() must not commit the work.
-            self._text_uncommitted = False
+            self._text_discarded = True
             raise
 
     async def _close_open_query_handles_locked(self) -> None:
@@ -916,7 +916,7 @@ class AsyncConnection(ConnectionCommonMixin):
                     _note_context_rollback_failure(exc, rollback_error)
                 finally:
                     # Interrupted before it was sent: close() must not commit the work.
-                    self._text_uncommitted = False
+                    self._text_discarded = True
         finally:
             await self.close()
 

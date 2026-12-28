@@ -451,7 +451,7 @@ class Connection(ConnectionCommonMixin):
                 self._end_transaction_or_drop_locked(RollbackPacket())
         except BaseException:
             # Interrupted before it was sent: close() must not commit the work.
-            self._text_uncommitted = False
+            self._text_discarded = True
             raise
 
     def _close_open_query_handles(self) -> None:
@@ -845,7 +845,7 @@ class Connection(ConnectionCommonMixin):
                     _note_context_rollback_failure(exc, rollback_error)
                 finally:
                     # Interrupted before it was sent: close() must not commit the work.
-                    self._text_uncommitted = False
+                    self._text_discarded = True
         finally:
             self.close()
 

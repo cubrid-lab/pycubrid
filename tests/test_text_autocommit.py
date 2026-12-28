@@ -393,6 +393,33 @@ def test_nothing_commits_when_a_rollback_is_cancelled_before_it_is_sent(context:
         assert broker.requests[-1].function == "CON_CLOSE"
 
 
+def test_a_cancelled_rollback_does_not_hide_a_commit_that_is_refused_meanwhile() -> None:
+    refused = Reply(error_body(IN_TRAN, -10, "refused"), fragments=2, fragment_interval=0.2)
+    with _broker(refused) as broker:
+        d = _Driver(True, broker.port, True)
+
+        async def both() -> None:
+            commit = asyncio.create_task(d.conn.commit())
+            await asyncio.sleep(0.05)  # it waits for the reply and holds the connection
+            rollback = asyncio.create_task(d.conn.rollback())
+            await asyncio.sleep(0)
+            rollback.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await rollback
+            with pytest.raises(DatabaseError, match="refused"):
+                await commit
+
+        try:
+            d.execute(d.cursor(), _SELECT_FIRST)
+            d.run(both())
+            with pytest.raises(InterfaceError):  # with autocommit on, it would commit the text
+                d.cursor()
+            d.run(d.conn.close())
+        finally:
+            d.teardown()
+        assert _ends(broker) == [_COMMIT]
+
+
 @pytest.mark.parametrize("context", [True, False], ids=["context", "rollback"])
 def test_nothing_commits_when_a_rollback_is_interrupted_before_it_is_sent(context: bool) -> None:
     with _broker() as broker:
