@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Sequence, Self
 
 from .constants import CUBRIDStatementType
 from ._cursor_common import (
+    CALL_STATEMENT_TYPES,
     CursorParamsMixin,
     DescriptionItem,
     DML_BATCH_VERBS,
@@ -266,6 +267,9 @@ class Cursor(_CursorBase):
             self._rowcount = packet.result_infos[0].result_count
         else:
             self._rowcount = -1
+
+        if packet.statement_type in CALL_STATEMENT_TYPES and self._connection.autocommit:
+            self._finish_autocommit_call()
 
         if packet.statement_type == CUBRIDStatementType.INSERT:
             self._connection._last_insert_id = None
@@ -611,6 +615,23 @@ class Cursor(_CursorBase):
     def _check_result_set(self) -> None:
         if self._description is None:
             raise InterfaceError("No result set available")
+
+    def _finish_autocommit_call(self) -> None:
+        """Fetch the value of a CALL or EVALUATE, so that its work is committed.
+
+        The CAS commits an autocommitted CALL only when its value has been sent,
+        and it sends the value only in reply to a FETCH. Without this request the
+        work of a procedure whose value nobody fetches is rolled back when the
+        connection closes. A value that cannot be decoded raises from the caller's
+        own fetch, because the CALL itself succeeded.
+        """
+        try:
+            self._next_page([])
+        except DataError:
+            _LOGGER.debug("the value of an autocommitted CALL cannot be decoded")
+        connection = self._connection
+        if connection._cas_info[0] != connection._CAS_INFO_STATUS_INACTIVE:
+            connection.commit()
 
     def _next_page(self, collected: list[tuple[Any, ...]]) -> bool:
         """Load the next page for a fetch call that has ``collected`` rows so far.

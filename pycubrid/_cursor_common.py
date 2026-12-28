@@ -29,6 +29,7 @@ from .exceptions import (
     OperationalError,
     ProgrammingError,
 )
+from .constants import CUBRIDStatementType
 from .error_codes import CAS_ERROR_TO_EXCEPTION, _DEFAULT_SQLSTATE, get_sqlstate
 from .types import Multiset, Set, _Collection
 from .types import Sequence as SequenceParam
@@ -83,6 +84,11 @@ DescriptionItem = tuple[str, int, None, None, int, int, bool]
 
 # DML verbs eligible for batch execution in executemany().
 DML_BATCH_VERBS = frozenset({"INSERT", "UPDATE", "DELETE", "MERGE"})
+
+# Statements whose one-row value the CAS sends only in reply to a FETCH.
+CALL_STATEMENT_TYPES = frozenset(
+    {CUBRIDStatementType.CALL, CUBRIDStatementType.CALL_SP, CUBRIDStatementType.EVALUATE}
+)
 
 # Regex to strip leading SQL comments: block /* ... */, ANSI line -- ... , and
 # CUBRID C++-style line // ... (each to EOL/EOF).  Kept consistent with the

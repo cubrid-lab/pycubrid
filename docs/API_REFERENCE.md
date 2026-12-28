@@ -1125,6 +1125,10 @@ to its `"OID:@page|slot|volume"` string, SQL `NULL` to `None`); before #542
 these values came back as raw `bytes`. `description` reports the column type as
 `NULL` (`0`) because the broker announces no type for it.
 
+With autocommit on, `callproc()` and `execute("CALL ...")` return after the work
+of the call is committed, also when nobody fetches the value. The driver reads
+the value right after the statement, which costs one more round trip.
+
 ```python
 cur.callproc("my_procedure", [1, "hello"])
 cur.callproc("my_function")
