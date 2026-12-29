@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import socket
 import ssl as ssl_module
 import struct
 import time
@@ -286,6 +287,8 @@ class AsyncConnection(ConnectionCommonMixin):
             self._connected = True
             self._mark_cas_reply_verified()
             self._physical_generation += 1
+            # Lost with the previous session: rollback() must not drop this one for it.
+            self._text_uncommitted = False
         except TimeoutError as exc:
             raise OperationalError("read timeout during connect handshake") from exc
         except (OSError, ValueError, struct.error, IndexError, UnicodeDecodeError) as exc:
@@ -503,7 +506,15 @@ class AsyncConnection(ConnectionCommonMixin):
         # Closing never reconnects: a CAS that already went away needs no
         # CLOSE_REQ or CLOSE_DATABASE, and failures here are best effort.
         self._implicit_reconnect_suspended += 1
+        commit_error: Exception | None = None
         try:
+            if self._text_uncommitted:
+                await self._wait_for_setup_if_needed()
+                async with self._lock:
+                    try:
+                        await self._commit_text_locked(closing=True)
+                    except Exception as exc:  # raised below, once the socket is closed
+                        commit_error = exc
             for cursor in list(self._cursors):
                 try:
                     await cursor.close()
@@ -534,32 +545,71 @@ class AsyncConnection(ConnectionCommonMixin):
                         _timing.record_close(time.perf_counter_ns() - _start)
         finally:
             self._implicit_reconnect_suspended -= 1
+        if commit_error is not None:
+            raise commit_error
+
+    def terminate(self) -> None:
+        """Close the connection immediately, without awaiting anything (#1395).
+
+        For cleanup code that cannot await :meth:`close`, such as garbage
+        collection after the event loop that owns the connection has stopped.
+        ``CLOSE_DATABASE`` is not sent: the server releases the session's
+        handles when the session ends. The connection is marked disconnected
+        and its cursor and schema result handles are invalidated, as after a
+        connection failure; :meth:`connect` can open a new session afterwards.
+
+        The transport is aborted, as asyncio's ``Transport.abort()`` does:
+        unsent data is discarded and no TLS ``close_notify`` is exchanged, so
+        an unresponsive peer cannot delay it. With asyncio's own event loops,
+        whose TCP and TLS transports expose their socket, the socket is closed
+        before ``terminate()`` returns, whether the owning loop is running,
+        stopped or closed. An error from that close is not raised: the
+        descriptor is released even then. If that loop never runs again,
+        asyncio still reports the transport object as unclosed (a
+        ``ResourceWarning``) when it is collected; the socket itself is
+        closed. A transport that exposes no socket, as one of another event
+        loop implementation may not, is only aborted: its socket closes when
+        its loop runs the close, and may stay open if the loop is closed first.
+        It can be called more than once, and does not raise for a closed or
+        half-closed transport.
+        It is not a graceful shutdown (use :meth:`close`) and must not race
+        with an operation running on the same connection.
+        """
+        writer, self._writer, self._reader = self._writer, None, None
+        self._connected = False
+        self._invalidate_query_handles()
+        self._close_streams_sync()  # clears the session state; streams are detached
+        if writer is None:
+            return
+        transport = writer.transport
+        try:
+            transport.abort()
+        except RuntimeError:
+            pass  # the owning loop is closed and cannot schedule the close
+        # abort() removes the socket from the loop's selector at once, but
+        # closes it only on a later iteration of the owning loop, which may
+        # never come: the loop can be stopped and then closed. Release the
+        # socket now; the scheduled close finds it already closed.
+        _close_transport_socket(transport)
 
     async def commit(self) -> None:
         """Commit the current transaction."""
         await self._wait_for_setup_if_needed()
         async with self._lock:
             self._ensure_connected()
-            # Verify an OUT_TRAN CAS first: a replaced session has no schema or
-            # query handles left to close on the dead transport.
-            await self._check_reconnect_locked()
-            await self._close_schema_results_locked()
-            await self._close_open_query_handles_locked()
-            await self._send_and_receive_locked(CommitPacket())
-            self._invalidate_query_handles()
+            await self._end_transaction_or_drop_locked(CommitPacket())
 
     async def rollback(self) -> None:
         """Roll back the current transaction."""
-        await self._wait_for_setup_if_needed()
-        async with self._lock:
-            self._ensure_connected()
-            # Verify an OUT_TRAN CAS first: a replaced session has no schema or
-            # query handles left to close on the dead transport.
-            await self._check_reconnect_locked()
-            await self._close_schema_results_locked()
-            await self._close_open_query_handles_locked()
-            await self._send_and_receive_locked(RollbackPacket())
-            self._invalidate_query_handles()
+        try:
+            await self._wait_for_setup_if_needed()
+            async with self._lock:
+                self._ensure_connected()
+                await self._end_transaction_or_drop_locked(RollbackPacket())
+        except BaseException:
+            # Interrupted before it was sent: close() must not commit the work.
+            self._text_discarded = True
+            raise
 
     async def _close_open_query_handles_locked(self) -> None:
         """Async counterpart of ``Connection._close_open_query_handles`` (#485)."""
@@ -864,6 +914,9 @@ class AsyncConnection(ConnectionCommonMixin):
                     await self.rollback()
                 except Exception as rollback_error:
                     _note_context_rollback_failure(exc, rollback_error)
+                finally:
+                    # Interrupted before it was sent: close() must not commit the work.
+                    self._text_discarded = True
         finally:
             await self.close()
 
@@ -969,12 +1022,16 @@ class AsyncConnection(ConnectionCommonMixin):
                 # handle while the request waited; its id may name a new result.
                 return self._stale_handle_request(packet, handle_owner)
             if expected_escape_generation is None:
-                return await self._send_and_receive_locked(packet, allow_reconnect=allow_reconnect)
-            return await self._send_and_receive_locked(
-                packet,
-                allow_reconnect=allow_reconnect,
-                expected_escape_generation=expected_escape_generation,
-            )
+                await self._send_and_receive_locked(packet, allow_reconnect=allow_reconnect)
+            else:
+                await self._send_and_receive_locked(
+                    packet,
+                    allow_reconnect=allow_reconnect,
+                    expected_escape_generation=expected_escape_generation,
+                )
+            await self._finish_autocommit_call_locked(packet)
+            await self._commit_text_locked(packet)
+            return packet
 
     @staticmethod
     def _stale_handle_request(packet: Any, owner: Any) -> Any:
@@ -1007,6 +1064,91 @@ class AsyncConnection(ConnectionCommonMixin):
         """
         if not self._setup_done.is_set() and self._setup_owner is not asyncio.current_task():
             raise OperationalError("connection setup in progress; retry operation")
+
+    async def _finish_autocommit_call_locked(self, packet: Any) -> None:
+        """Fetch the value of an autocommitted CALL, so that the CAS commits it.
+
+        This runs under the same lock hold as the CALL, so no other task can
+        end the transaction in between. If the server refuses the FETCH, the
+        CALL is rolled back. If that fails too, or the COMMIT does, or an
+        interrupt ends the work halfway, the session is retired and the server
+        rolls the CALL back: the next autocommit statement would otherwise
+        commit a CALL that ``execute()`` reported as failed.
+        """
+        failures: list[Exception] = []
+        fetch = self._autocommit_call_fetch(packet, failures)
+        if fetch is None:
+            return
+        try:
+            if not self._call_value_is_closed(packet):
+                try:
+                    await self._send_and_receive_locked(fetch, allow_reconnect=False)
+                except DataError as exc:
+                    failures.append(exc)
+                except DatabaseError:
+                    if self._connected and self._transaction_is_open():
+                        await self._end_transaction_locked(RollbackPacket())
+                    raise
+            if self._transaction_is_open():
+                await self._end_transaction_locked(CommitPacket())
+        except BaseException:
+            if self._transaction_is_open():
+                self._drop_connection()
+            else:
+                self._defer_call_close(packet)
+            raise
+        self._keep_call_value(packet, fetch, failures[0] if failures else None)
+
+    async def _commit_text_locked(self, packet: Any = None, *, closing: bool = False) -> None:
+        """Commit an autocommitted text that the server left uncommitted, once it is read.
+
+        This runs under the same lock hold as ``packet``, so no other task can
+        end the transaction in between. If the COMMIT fails, the session is
+        retired: a later statement could otherwise commit work that was
+        reported as failed.
+        """
+        if not self._text_needs_commit(packet, closing=closing):
+            return
+        try:
+            await self._end_transaction_locked(CommitPacket())
+        except BaseException:
+            if self._transaction_is_open():
+                self._drop_connection()
+            elif isinstance(packet, PrepareAndExecutePacket):
+                self._defer_call_close(packet)
+            raise
+        if isinstance(packet, PrepareAndExecutePacket):
+            self._retire_reply_handle(packet)
+
+    async def _commit_read_text(self) -> None:
+        """Commit such a text after a cursor gave up its result."""
+        await self._wait_for_setup_if_needed()
+        async with self._lock:
+            await self._commit_text_locked()
+
+    async def _end_transaction_or_drop_locked(self, packet: CommitPacket | RollbackPacket) -> None:
+        """End the transaction for ``commit()`` or ``rollback()``.
+
+        With autocommit on, a text of several statements can still wait for its
+        COMMIT. If the request fails and the text is still open, the connection is
+        closed: the next statement or ``close()`` would otherwise commit work that
+        was reported as failed or that the caller wanted undone.
+        """
+        try:
+            await self._end_transaction_locked(packet)
+        except BaseException:
+            if self._text_uncommitted:
+                self._drop_connection()
+            raise
+
+    async def _end_transaction_locked(self, packet: CommitPacket | RollbackPacket) -> None:
+        # Verify an OUT_TRAN CAS first: a replaced session has no schema or
+        # query handles left to close on the dead transport.
+        await self._check_reconnect_locked()
+        await self._close_schema_results_locked()
+        await self._close_open_query_handles_locked()
+        await self._send_and_receive_locked(packet)
+        self._invalidate_query_handles()
 
     async def _send_and_receive_locked(
         self,
@@ -1412,3 +1554,23 @@ class AsyncConnection(ConnectionCommonMixin):
             await writer.wait_closed()
         except OSError:
             pass
+
+
+def _close_transport_socket(transport: asyncio.BaseTransport | None) -> None:
+    """Close the socket under ``transport`` without its event loop (#1395).
+
+    A transport that exposes no ``socket.socket`` is left to its loop. A
+    failed close is only logged: ``socket.close()`` releases the descriptor
+    before it reports the error.
+    """
+    if transport is None:
+        return
+    raw = transport.get_extra_info("socket")
+    # asyncio exposes the socket wrapped in ``asyncio.trsock.TransportSocket``,
+    # which has no ``close()``; for TLS this is the underlying TCP socket.
+    raw = getattr(raw, "_sock", raw)
+    if isinstance(raw, socket.socket):
+        try:
+            raw.close()
+        except OSError:
+            _LOGGER.debug("Socket close failed while terminating", exc_info=True)

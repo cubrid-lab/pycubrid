@@ -66,7 +66,9 @@ still lists the same five npm packages (clipboard, escape-html, focus-visible,
 RxJS and tslib) with the same license notices, and the HTML pages differ only in
 the bundle's file name and the generator tag. The same comparison for 9.8.2
 found identical files under `site/assets/`; the HTML pages differ only in the
-generator tag.
+generator tag. The same comparison for 9.8.3 also found identical files under
+`site/assets/`; the HTML pages differ only in the generator tag and in the
+theme's own inline scope script, which is minified without some parentheses.
 
 A theme upgrade can change these files, so when a pull request (including a
 Dependabot update) changes the `mkdocs-material` version, rebuild the site,
@@ -90,7 +92,7 @@ site redistributes them unmodified:
 
 | Asset in `site/` | Component | License | Evidence |
 |---|---|---|---|
-| `assets/stylesheets/main.*.min.css`, `assets/stylesheets/palette.*.min.css`, `assets/javascripts/bundle.*.min.js`, `assets/images/favicon.png` (copied but not referenced, because `mkdocs.yml` sets its own favicon), and the HTML layout of every page, rendered from the theme's templates | Material for MkDocs 9.8.2 (Martin Donath) | MIT | Package metadata `License-Expression: MIT` and the wheel's `LICENSE` file |
+| `assets/stylesheets/main.*.min.css`, `assets/stylesheets/palette.*.min.css`, `assets/javascripts/bundle.*.min.js`, `assets/images/favicon.png` (copied but not referenced, because `mkdocs.yml` sets its own favicon), and the HTML layout of every page, rendered from the theme's templates | Material for MkDocs 9.8.3 (Martin Donath) | MIT | Package metadata `License-Expression: MIT` and the wheel's `LICENSE` file |
 | Compiled into `assets/javascripts/bundle.*.min.js` | clipboard.js 2.0.11 | MIT | "Licensed MIT" header in the source embedded in the bundle's source map |
 | Compiled into `assets/javascripts/bundle.*.min.js` | escape-html | MIT | "MIT Licensed" header in the embedded source |
 | Compiled into `assets/javascripts/bundle.*.min.js` | tslib (Microsoft) | 0BSD | The 0BSD permission text in the embedded source header |
@@ -346,13 +348,13 @@ regenerating the tables, not by the test.
 | idna | 3.20 | BSD-3-Clause | Permissive | https://github.com/kjd/idna |
 | Jinja2 | 3.1.6 | BSD License | Permissive | https://github.com/pallets/jinja/ |
 | Markdown | 3.11.1 | BSD-3-Clause | Permissive | https://Python-Markdown.github.io/ |
-| markdown-it-py | 4.3.0 | MIT License | Permissive | https://github.com/executablebooks/markdown-it-py |
+| markdown-it-py | 4.4.0 | MIT License | Permissive | https://github.com/executablebooks/markdown-it-py |
 | MarkupSafe | 3.0.4 | BSD-3-Clause | Permissive | https://github.com/pallets/markupsafe/ |
 | mdurl | 0.1.2 | MIT License | Permissive | https://github.com/executablebooks/mdurl |
 | mergedeep | 1.3.4 | MIT License | Permissive | https://github.com/clarketm/mergedeep |
 | mkdocs | 1.6.1 | BSD-2-Clause | Permissive | https://github.com/mkdocs/mkdocs |
 | mkdocs-get-deps | 0.2.2 | MIT | Permissive | https://github.com/mkdocs/get-deps |
-| mkdocs-material | 9.8.2 | MIT | Permissive | https://github.com/squidfunk/mkdocs-material |
+| mkdocs-material | 9.8.3 | MIT | Permissive | https://github.com/squidfunk/mkdocs-material |
 | mkdocs-material-extensions | 1.3.1 | MIT | Permissive | https://github.com/facelessuser/mkdocs-material-extensions |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | Permissive | https://github.com/pypa/packaging |
 | paginate | 0.5.7 | MIT License | Permissive | https://github.com/Signum/paginate |

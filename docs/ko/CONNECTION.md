@@ -407,6 +407,43 @@ conn.autocommit = True
 >
 > pycubrid의 `Connection`은 명시적 트랜잭션 제어를 위해 기본적으로 `autocommit=False`이며, 이 값을 매 `PrepareAndExecute` 패킷의 문장별 ``auto_commit`` 플래그로 보냅니다. 따라서 브로커 자체의 ``CUBRID_AUTO_COMMIT`` 설정은 사실상 드라이버가 보고하는 값으로 덮어씌워집니다. 활성화하려면 ``connect()``에 ``autocommit=True``를 전달하거나(또는 연결 후 ``connection.autocommit = True`` 설정) 하세요.
 
+### 한 텍스트에 여러 문이 있을 때
+
+`execute()`는 `"INSERT ...; SELECT 1"` 같은 텍스트의 모든 문을 실행하고 첫 번째 문의
+결과를 돌려줍니다. 이런 텍스트 중 일부는 autocommit이 켜져 있어도 서버가 스스로 커밋하지
+않습니다. 이때 드라이버가 `COMMIT`을 한 번 보냅니다.
+
+- 첫 번째 문이 행을 돌려주지 않는 경우처럼 더 가져올 행이 없으면 `execute()` 안에서
+  보냅니다.
+- 그렇지 않으면 서버에서 마지막 행을 읽는 fetch 호출에서 보내거나, 커서를 닫거나 그
+  커서로 다시 실행할 때, 또는 연결을 닫을 때 보냅니다.
+
+이 `COMMIT`이 실패하거나 그 전에 연결이 끊기면 그 호출이 예외를 발생시키며, `close()`도
+마찬가지입니다. 실패한 뒤에도 트랜잭션이 열려 있으면 연결도 닫힙니다. 텍스트를 다시 보내는
+일은 없습니다. 다른 문에는 추가 왕복이 없습니다.
+
+제한:
+
+- `COMMIT`은 그 연결의 열린 결과를 끝냅니다. 나중에 실행한 커서를 포함해 다른 커서에
+  가져올 행이 남아 있으면 드라이버는 그 행을 다 읽거나 그 커서를 닫을 때까지 기다립니다.
+- `get_schema_info()`의 열린 결과도 `COMMIT`을 늦춥니다. 그 결과를 닫는 것만으로는
+  `COMMIT`을 보내지 않으며, 그 연결의 다음 문이나 연결을 닫는 동작이 커밋합니다.
+- `COMMIT` 전에는 작업을 잃을 수 있습니다. 같은 연결의 다른 문이 실패하면 서버가 둘 다
+  되돌리고, 프로세스가 끝나거나, `ping()`이 끊긴 연결을 새 연결로 바꾸거나,
+  `AsyncConnection.terminate()`를 호출해도 작업이 사라집니다. `close()` 없이 커서가
+  수집되는 것만으로는 커밋되지 않습니다.
+- `COMMIT` 전에 `rollback()`을 호출하면 텍스트의 작업이 취소됩니다. 커넥션 풀은 연결을
+  돌려받을 때 `rollback()`을 호출할 수 있으며, SQLAlchemy는 `isolation_level="AUTOCOMMIT"`일
+  때도 호출합니다. 먼저 결과를 다 읽거나 닫으십시오. 서버가 `rollback()`이나 직접 호출한
+  `commit()`을 거부하면 예외가 발생하고 연결이 닫히므로, 나중에 그 텍스트가 커밋되는 일은
+  없습니다.
+- 같은 텍스트에서 `SELECT` 뒤에 `COMMIT`이나 `ROLLBACK`이 있으면 autocommit 설정과
+  관계없이 그 `SELECT`의 결과가 닫힙니다. 그러면 `execute()`나 fetch가 예외를 발생시키거나
+  (텍스트 안의 `COMMIT`은 그 앞의 작업을 이미 커밋했습니다) fetch가 뒤에 있는 문의 행을
+  돌려줍니다. `SELECT`를 따로 실행하십시오.
+
+문을 묶으려면 autocommit을 끄고 `commit()`을 직접 호출하는 편이 좋습니다.
+
 ### 트랜잭션 경계에서 CAS가 재활용되는 경우
 
 `CAS_INFO[0]=0`은 CAS 워커 해제가 아니라 트랜잭션 밖 상태인 OUT_TRAN을 뜻합니다. 정상적인 commit, rollback 및 autocommit 요청은 같은 소켓과 CAS 세션을 유지하므로 세션 변수와 `SET TRANSACTION ISOLATION LEVEL`도 유지됩니다(#468).
