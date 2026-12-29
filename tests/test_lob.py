@@ -35,6 +35,31 @@ def test_init_raises_for_invalid_lob_type(mock_connection: MagicMock) -> None:
         Lob(mock_connection, 999)
 
 
+@pytest.mark.parametrize("invalid_type", [999, 0, -1, CUBRIDDataType.INT])
+def test_create_rejects_invalid_lob_type_before_network(
+    mock_connection: MagicMock, invalid_type: int
+) -> None:
+    with pytest.raises(ValueError, match="lob_type"):
+        Lob.create(mock_connection, invalid_type)
+
+    mock_connection._ensure_connected.assert_not_called()
+    mock_connection._send_and_receive.assert_not_called()
+
+
+def test_create_rejects_async_connection_before_lob_type_validation() -> None:
+    async def _async_send(packet: object) -> object:
+        return packet
+
+    async_connection = MagicMock()
+    async_connection._send_and_receive = _async_send
+    async_connection._ensure_connected = MagicMock()
+
+    with pytest.raises(NotSupportedError, match="async connections"):
+        Lob.create(async_connection, 999)
+
+    async_connection._ensure_connected.assert_not_called()
+
+
 def test_create_sends_lob_new_and_returns_lob(mock_connection: MagicMock) -> None:
     def send_and_receive(packet: object) -> object:
         if isinstance(packet, LOBNewPacket):
