@@ -242,3 +242,32 @@ def test_report_only_without_threshold_passes_large_slowdown(
     assert "worst change: +400.0%" in captured.out
     assert "REGRESSION" not in captured.out
     assert captured.err == ""
+
+
+@pytest.mark.parametrize("bad_threshold", [float("nan"), float("inf"), float("-inf"), -1.0, -0.01])
+def test_invalid_fail_threshold_exits_with_usage_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    bad_threshold: float,
+) -> None:
+    baseline_path = tmp_path / "baseline.json"
+    current_path = tmp_path / "current.json"
+    _write_benchmarks(baseline_path, {"select": 0.1})
+    _write_benchmarks(current_path, {"select": 0.1})
+    argv = [
+        "--baseline",
+        str(baseline_path),
+        "--current",
+        str(current_path),
+        f"--fail-threshold={bad_threshold}",
+    ]
+    assert bench_regression.main(argv) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--fail-threshold must be a finite non-negative percentage" in captured.err
+
+
+def test_zero_fail_threshold_passes_equal_and_fails_regression(tmp_path: Path) -> None:
+    assert _run_report(tmp_path, {"select": 0.1}, {"select": 0.1}, threshold=0.0) == 0
+    assert _run_report(tmp_path, {"select": 0.1}, {"select": 0.11}, threshold=0.0) == 1

@@ -77,6 +77,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.fail_threshold is not None and (
+        not math.isfinite(args.fail_threshold) or args.fail_threshold < 0
+    ):
+        print(
+            f"error: --fail-threshold must be a finite non-negative percentage, got {args.fail_threshold!r}",
+            file=sys.stderr,
+        )
+        return 2
+
     baseline = _load_medians(args.baseline)
     current = _load_medians(args.current)
 
