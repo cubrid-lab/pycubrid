@@ -164,6 +164,12 @@ class CUBRIDStatementType(IntEnum):
     UNKNOWN = 0x7F
 
 
+# Statements whose one-row value the CAS sends only in reply to a FETCH.
+CALL_STATEMENT_TYPES = frozenset(
+    {CUBRIDStatementType.CALL, CUBRIDStatementType.CALL_SP, CUBRIDStatementType.EVALUATE}
+)
+
+
 # ---------------------------------------------------------------------------
 # Transaction Types
 # ---------------------------------------------------------------------------

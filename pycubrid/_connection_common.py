@@ -15,6 +15,7 @@ from __future__ import annotations
 import codecs
 import difflib
 import functools
+import json
 import logging
 import math
 import os
@@ -27,7 +28,7 @@ import weakref
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .constants import CUBRIDStatementType, DataSize
+from .constants import CALL_STATEMENT_TYPES, CUBRIDStatementType, DataSize
 from .exceptions import (
     DatabaseError,
     DataError,
@@ -46,7 +47,6 @@ from .protocol import (
     CloseQueryPacket,
     CommitPacket,
     ExecuteArrayPacket,
-    ExecutePacket,
     FetchPacket,
     GetEngineVersionPacket,
     GetLastInsertIdPacket,
@@ -501,6 +501,12 @@ class ConnectionCommonMixin:
         # after OPEN_DATABASE or a successful CHECK_CAS, cleared by every
         # later reply, which requires a fresh probe (#485, #525).
         self._cas_reply_verified = False
+        # Whether an autocommitted text of several statements left the current
+        # transaction open, and how many transactions the server has ended.
+        self._text_uncommitted = False
+        # The caller asked to undo that text, but the ROLLBACK was interrupted before it was sent.
+        self._text_discarded = False
+        self._transactions_ended = 0
         # Depth of scopes (close, implicit-reconnect setup) whose requests must
         # never probe or reconnect; a counter so overlapping scopes nest safely.
         self._implicit_reconnect_suspended = 0
@@ -678,8 +684,7 @@ class ConnectionCommonMixin:
             return
         ends_transaction = isinstance(packet, (CommitPacket, RollbackPacket))
         if isinstance(
-            packet,
-            (PrepareAndExecutePacket, ExecutePacket, ExecuteArrayPacket, GetEngineVersionPacket),
+            packet, (PrepareAndExecutePacket, ExecuteArrayPacket, GetEngineVersionPacket)
         ):
             ends_transaction = packet.auto_commit
         elif isinstance(packet, PreparePacket):
@@ -704,6 +709,113 @@ class ConnectionCommonMixin:
         if isinstance(packet, PrepareAndExecutePacket):
             # Its reply can still contain an ID which CAS has already freed.
             packet._query_handle_retired = True
+
+    def _autocommit_call_fetch(self, packet: Any, failures: list[Exception]) -> FetchPacket | None:
+        """Return the FETCH that lets the CAS commit an autocommitted CALL, if any.
+
+        The CAS commits a CALL or EVALUATE only when its value has been sent, and
+        it sends the value only in reply to a FETCH. In a text of several statements
+        it can have committed already, and a FETCH would then fail with -1012 for
+        work that is kept, so none is sent. An exception of the caller's
+        ``json_deserializer`` is added to ``failures`` instead of being raised:
+        the CALL has run by then, so ``execute()`` must not look failed.
+        """
+        if not (
+            isinstance(packet, PrepareAndExecutePacket)
+            and packet.auto_commit
+            and packet.statement_type in CALL_STATEMENT_TYPES
+            and self._transaction_is_open()
+            and len(packet.rows) < packet.total_tuple_count
+        ):
+            return None
+        decode = packet.json_deserializer
+
+        def guarded(text: str) -> Any:
+            try:
+                return decode(text)
+            except Exception as exc:
+                failures.append(exc)
+                return None
+
+        # The packet reader itself turns an error of json.loads into a DataError.
+        unguarded = decode is None or decode is json.loads
+        return FetchPacket(
+            packet.query_handle,
+            len(packet.rows),
+            fetch_size=packet.total_tuple_count - len(packet.rows),
+            columns=packet.columns,
+            statement_type=packet.statement_type,
+            decode_collections=packet.decode_collections,
+            json_deserializer=decode if unguarded else guarded,
+        )
+
+    @staticmethod
+    def _call_value_is_closed(packet: PrepareAndExecutePacket) -> bool:
+        """Whether a ROLLBACK in the text of a CALL has closed the CALL's value.
+
+        The reply still says that a transaction is open then. A FETCH would be
+        refused, or would read the result of a later statement of the text.
+        """
+        return any(i.stmt_type == CUBRIDStatementType.ROLLBACK_WORK for i in packet.result_infos)
+
+    def _defer_call_close(self, packet: PrepareAndExecutePacket) -> None:
+        """Queue the handle of a failed CALL for release: no cursor will own it."""
+        if self._handles_survive_transactions():
+            self._deferred_closes.append((self._physical_generation, packet.query_handle))
+
+    def _text_needs_commit(self, packet: Any = None, *, closing: bool = False) -> bool:
+        """Whether to commit an autocommitted text of several statements now.
+
+        The CAS can leave the transaction of such a text open, for example after
+        ``INSERT ...; SELECT 1`` or ``SELECT 1; INSERT ...``, and then does not
+        end it when the last row is read either. ``packet`` is the request that
+        was just answered. A COMMIT closes results, so it waits while a cursor
+        has rows to fetch, except when the connection is ``closing``.
+        """
+        if isinstance(packet, PrepareAndExecutePacket):
+            if packet.auto_commit and len(packet.result_infos) > 1 and self._transaction_is_open():
+                self._text_uncommitted = True
+                self._text_discarded = False
+            # Its cursor takes the result over later, so the check of the cursors misses it.
+            if packet.columns and len(packet.rows) < packet.total_tuple_count:
+                return False
+        if not (self._text_uncommitted and self._connected) or self._text_discarded:
+            return False
+        if packet is not None and not isinstance(packet, (PrepareAndExecutePacket, FetchPacket)):
+            return False  # e.g. the CLOSE_REQ that rollback() sends first
+        return closing or not (
+            self._schema_results or any(self._has_rows_to_fetch(c, packet) for c in self._cursors)
+        )
+
+    def _has_rows_to_fetch(self, cursor: Any, packet: Any) -> bool:
+        """Whether the server still holds rows of ``cursor`` after ``packet``."""
+        handle = cursor._query_handle
+        if (
+            handle is None
+            or not cursor._columns
+            or cursor._handle_transaction != self._transactions_ended
+        ):
+            return False
+        missing: int = cursor._total_tuple_count - cursor._fetched_count
+        if isinstance(packet, FetchPacket) and packet.query_handle == handle:
+            missing -= len(packet.rows)
+        return missing > 0
+
+    def _transaction_is_open(self) -> bool:
+        return self._cas_info[0] != self._CAS_INFO_STATUS_INACTIVE
+
+    def _keep_call_value(
+        self, packet: PrepareAndExecutePacket, fetch: FetchPacket, error: Exception | None
+    ) -> None:
+        """Store the outcome of ``_autocommit_call_fetch()`` in the CALL's packet."""
+        packet.value_error = error
+        if error is None:
+            packet.rows = [*packet.rows, *fetch.rows]
+        self._retire_reply_handle(packet)
+
+    def _retire_reply_handle(self, packet: PrepareAndExecutePacket) -> None:
+        if self._statement_pooling == 0 and self._broker_db_type == _CAS_DBMS_CUBRID:
+            packet._query_handle_retired = True  # freed with the transaction
 
     def _invalidate_query_handles_for_reconnect(self) -> None:
         """Invalidate query handles and mark cursors as reconnect-invalidated.
@@ -742,6 +854,9 @@ class ConnectionCommonMixin:
         """
         self._cas_info = cas_info
         self._cas_reply_verified = False
+        if cas_info[0] == self._CAS_INFO_STATUS_INACTIVE:
+            self._text_uncommitted = False
+            self._transactions_ended += 1
 
     def _mark_cas_reply_verified(self) -> None:
         """Record that the latest reply proves the session live.

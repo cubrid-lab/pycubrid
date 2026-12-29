@@ -12,9 +12,8 @@ same complete-reply check as for invalid UTF-8 and zero dates before
 re-raising it, so an ordinary connection and cursor stay usable. A
 caller-supplied ``json_deserializer`` is not wrapped: only the built-in
 ``json.loads`` path is reclassified. A request sent with
-``expected_generation``, such as an FC3 ``ExecutePacket`` reply, stays
-fail-closed: it raises ``OperationalError`` and retires the session, as for
-invalid UTF-8 and zero dates.
+``expected_generation`` stays fail-closed: it raises ``OperationalError`` and
+retires the session, as for invalid UTF-8 and zero dates.
 
 All tests below are offline/synthetic. A live reproduction was attempted on a
 dedicated CUBRID 11.4.6 container: CUBRID validates JSON text strictly at
@@ -178,6 +177,7 @@ def _mock_connection(asynchronous: bool) -> MagicMock:
     connection._cursors = set()
     # A pooling-off broker: CLOSE_REQ is sent, never deferred (#488).
     connection._defer_close = MagicMock(return_value=False)
+    connection._text_uncommitted = False
     connection.autocommit = True
     connection._protocol_version = 8
     connection._decode_collections = False
@@ -287,7 +287,7 @@ async def test_async_cursor_keeps_result_set_after_invalid_json_on_fetch_page() 
     assert _closed_handles(connection) == [1]
 
 
-# --- the FC3 ExecutePacket reply stays fail-closed ---------------------------
+# --- a generation-fenced reply stays fail-closed -----------------------------
 
 
 def test_generation_fenced_invalid_json_retires_session() -> None:

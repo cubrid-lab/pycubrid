@@ -41,6 +41,7 @@ def make_async_cursor_connection() -> MagicMock:
     conn._protocol_version = 1
     conn._decode_collections = False
     conn._json_deserializer = None
+    conn._text_uncommitted = False
     return conn
 
 

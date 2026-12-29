@@ -525,6 +525,17 @@ Code without a corresponding documentation update is considered incomplete.
 Backward-compatible bug fixes ship in a **PATCH** release (§2). Recorded here so
 the documented release contract stays complete alongside `CHANGELOG.md`:
 
+- **`AsyncConnection.terminate()` (#1395)** — MINOR / additive. A new
+  synchronous method closes an async connection without awaiting, for cleanup
+  that cannot await `close()`. It does not send `CLOSE_DATABASE`, aborts the
+  transport without a TLS `close_notify`, closes the socket before it returns
+  with asyncio's own event loops (a transport that exposes no socket is left
+  to its loop), whether that loop is running, stopped or closed, and invalidates
+  the connection's cursor and schema result handles. It is not a graceful
+  shutdown and must not race with an operation on the same connection. The
+  public API baseline gains one method; `close()` and other behavior are
+  unchanged.
+
 - **Unsupported parameter type diagnostics (#1378)** — PATCH / error-message
   correction. Generic literal and prepared binding errors identify the actual
   Python type without including SQL or parameter values. `ProgrammingError`,
@@ -538,6 +549,10 @@ the documented release contract stays complete alongside `CHANGELOG.md`:
   official-differential lane leaves CI with them, because its only subject was the removed
   layer; ordinary sync and async semantics stay covered by tests with their own expected values
   (#1123).
+- **Unused FC3 and FC4 packets removed (#1130)** — no release effect of their own. `ExecutePacket`,
+  `GetDbParameterPacket` and `PacketWriter.add_cache_time()` had no production caller after the
+  Compat removal, and `pycubrid.protocol` and `pycubrid.packet` are outside the public API (§1).
+  `api-baseline.json` and every wire request the driver sends are unchanged.
 - **`pycubrid.compat` deprecated (#1120)** — MINOR / deprecation. Creating a connection
   through any Compat factory emits one `FutureWarning` at the caller's line, before any socket
   work, with the migration guide URL. `FutureWarning` is used under the default in §3 because
