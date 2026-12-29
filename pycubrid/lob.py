@@ -41,6 +41,12 @@ def _reject_async_connection(connection: _ConnectionLike) -> None:
         )
 
 
+def _validate_lob_type(lob_type: int) -> None:
+    """Reject unsupported LOB type codes consistently across ``Lob`` entry points."""
+    if lob_type not in (CCI_U_TYPE.BLOB, CCI_U_TYPE.CLOB):
+        raise ValueError("lob_type must be CCI_U_TYPE.BLOB or CCI_U_TYPE.CLOB")
+
+
 def _require_non_negative_int(value: object, name: str) -> int:
     """Reject non-ints (including bool) and negative values before wire packing."""
     if type(value) is not int:
@@ -64,8 +70,7 @@ class Lob:
     def __init__(self, connection: _ConnectionLike, lob_type: int, lob_handle: bytes = b"") -> None:
         """Initialize a LOB object bound to a connection."""
         _reject_async_connection(connection)
-        if lob_type not in (CCI_U_TYPE.BLOB, CCI_U_TYPE.CLOB):
-            raise ValueError("lob_type must be CCI_U_TYPE.BLOB or CCI_U_TYPE.CLOB")
+        _validate_lob_type(lob_type)
         self._connection = connection
         self._lob_type = lob_type
         self._lob_handle = lob_handle
@@ -81,6 +86,7 @@ class Lob:
     def create(cls, connection: _ConnectionLike, lob_type: int) -> Lob:
         """Create a new LOB object on the server."""
         _reject_async_connection(connection)
+        _validate_lob_type(lob_type)
         connection._ensure_connected()
         packet = LOBNewPacket(lob_type)
         connection._send_and_receive(packet)
