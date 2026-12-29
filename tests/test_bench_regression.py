@@ -148,6 +148,37 @@ def test_malformed_json_exits_with_input_error(
     assert f"error: cannot read benchmark JSON {baseline_path}:" in captured.err
 
 
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ([], "expected top-level object"),
+        ({"benchmarks": {}}, "field 'benchmarks' must be a list"),
+        ({"benchmarks": [None]}, "benchmarks[0] must be an object"),
+        ({"benchmarks": [{"name": "sel", "stats": []}]}, "benchmarks[0].stats must be an object"),
+    ],
+    ids=["root-list", "benchmarks-dict", "entry-null", "stats-list"],
+)
+def test_malformed_json_structure_exits_with_input_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    payload: object,
+    expected: str,
+) -> None:
+    baseline_path = tmp_path / "baseline.json"
+    current_path = tmp_path / "current.json"
+    baseline_path.write_text(json.dumps(payload))
+    _write_benchmarks(current_path, {"select": 0.1})
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression.main(["--baseline", str(baseline_path), "--current", str(current_path)])
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(baseline_path) in captured.err
+    assert expected in captured.err
+
+
 @pytest.mark.parametrize("bad_median", [float("nan"), float("inf"), float("-inf")])
 @pytest.mark.parametrize("slot", ["baseline", "current"])
 def test_non_finite_median_is_an_input_error(

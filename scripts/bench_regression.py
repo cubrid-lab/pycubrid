@@ -42,10 +42,36 @@ def _load_medians(path: Path) -> dict[str, float]:
         print(f"error: cannot read benchmark JSON {path}: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
 
+    if not isinstance(data, dict):
+        print(
+            f"error: malformed benchmark JSON {path}: expected top-level object",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    benchmarks = data.get("benchmarks", [])
+    if not isinstance(benchmarks, list):
+        print(
+            f"error: malformed benchmark JSON {path}: field 'benchmarks' must be a list",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+
     medians: dict[str, float] = {}
-    for bench in data.get("benchmarks", []):
+    for index, bench in enumerate(benchmarks):
+        if not isinstance(bench, dict):
+            print(
+                f"error: malformed benchmark JSON {path}: benchmarks[{index}] must be an object",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
         name = bench.get("name") or bench.get("fullname")
         stats = bench.get("stats", {})
+        if not isinstance(stats, dict):
+            print(
+                f"error: malformed benchmark JSON {path}: benchmarks[{index}].stats must be an object",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
         median = stats.get("median")
         if name and isinstance(median, (int, float)):
             if not math.isfinite(median):
