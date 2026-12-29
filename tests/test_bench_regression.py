@@ -428,6 +428,25 @@ def test_bool_median_exits_with_input_error(
     assert "bool" in captured.err
 
 
+def test_huge_int_median_overflow_exits_with_input_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "huge_median.json"
+    path.write_text(
+        json.dumps({"benchmarks": [{"name": "huge", "stats": {"median": 10**400}}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression._load_medians(path)
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(path) in captured.err
+    assert "non-finite median" in captured.err
+
+
 def test_valid_pytest_benchmark_json_loads_and_compares(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

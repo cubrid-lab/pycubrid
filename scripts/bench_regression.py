@@ -113,9 +113,13 @@ def _load_medians(path: Path) -> dict[str, float]:
             )
         if not isinstance(median, (int, float)):
             continue
-        if not math.isfinite(median):
+        try:
+            median_float = float(median)
+        except OverflowError:
             _input_error(f"non-finite median for benchmark {name!r} in {path}: {median!r}")
-        medians[name] = float(median)
+        if not math.isfinite(median_float):
+            _input_error(f"non-finite median for benchmark {name!r} in {path}: {median!r}")
+        medians[name] = median_float
     return medians
 
 
