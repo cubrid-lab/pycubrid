@@ -58,6 +58,21 @@ def _load_medians(path: Path) -> dict[str, float]:
     return medians
 
 
+def _parse_fail_threshold(raw: str) -> float:
+    """Parse --fail-threshold as a finite nonnegative percentage."""
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid --fail-threshold value {raw!r}: must be a finite nonnegative number"
+        ) from exc
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError(
+            f"invalid --fail-threshold value {raw!r}: must be a finite nonnegative number"
+        )
+    return 0.0 if value == 0.0 else value
+
+
 def _pct_change(baseline: float, current: float) -> float:
     """Percentage change of current vs baseline; positive means slower."""
     if baseline <= 0:
@@ -71,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--current", type=Path, required=True)
     parser.add_argument(
         "--fail-threshold",
-        type=float,
+        type=_parse_fail_threshold,
         default=None,
         help="Exit 1 if any benchmark regresses by more than this percent.",
     )
