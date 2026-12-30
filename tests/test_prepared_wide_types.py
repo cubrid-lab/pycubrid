@@ -318,9 +318,6 @@ def test_scalar_accepts_plain_numeric_text(payload: bytes) -> None:
     assert _PreparedScalar(CUBRIDDataType.NUMERIC, payload).payload == payload
 
 
-# -- FC21 frame ---------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
@@ -411,7 +408,7 @@ def test_char_scalar_validates_the_stored_bytes_of_a_subclass() -> None:
         _PreparedScalar(CUBRIDDataType.CHAR, _LyingPayload(b"\xff\x00"))
 
 
-# -- FC3 frame ----------------------------------------------------------------
+# -- FC21 frame ---------------------------------------------------------------
 
 
 def test_execute_frame_carries_each_type_value_pair() -> None:
