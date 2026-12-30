@@ -91,7 +91,7 @@ Maintainer scope challenge and decision: pending or N/A (reason)
 
 ## Checklist
 
-- [ ] I checked existing Assignees, claims and PRs; maintainer-operated autonomous agents taking `good first issue` work have issue-specific approval and assignment. Human-led outside contributors need no preapproval or Assignee rights.
+- [ ] I checked existing Assignees, claims and PRs; autonomous agents did not claim, alter, implement or bypass any `good first issue` work; no exception. Human-led outside contributors need no preapproval or Assignee rights.
 - [ ] The linked issue has current scope, verifiable completion criteria and validation instructions; completed dependencies are not still blockers
 - [ ] I checked related open PRs and recent merged changes and recorded any replacement or unresolved prerequisite below
 
