@@ -294,7 +294,7 @@ An unassigned `good first issue` is open to **human contributors**, including co
 
 Before working, check the issue's Assignees, comments and open PRs. A brief comment that you plan to contribute is encouraged but optional: it is coordination, not an approval requirement or an exclusive reservation. If the issue is already claimed or a PR is in progress, ask before duplicating or taking over that work. Maintainers manage Assignees and labels; lack of self-assignment privileges does **not** block a human contributor's PR.
 
-**Maintainer-operated autonomous agents** are different from human-directed AI-assisted contributions: an agent may not consume a newcomer-reserved `good first issue` unless a maintainer explicitly authorizes **that specific issue** and assigns the implementer before coding. Broad backlog-fixing or release requests do not count.
+Autonomous agents (including externally or maintainer-operated agents) must never claim, comment on, edit, assign, relabel, close, implement, submit PRs for, or otherwise take over or bypass an existing `good first issue`; there are no exceptions, including specific maintainer authorization. Such work is exclusively human-led, including human-directed AI assistance. Agents may discover and report new newcomer opportunities without taking ownership.
 
 Normal testing, docs and review requirements still apply. Maintainers decide whether and when to merge.
 
@@ -555,8 +555,8 @@ For human-led contributions to an unclaimed issue, GitHub Assignee access and
 maintainer preapproval are not required. Check existing Assignees, comments and
 open PRs, and coordinate before overlapping another contributor's work.
 Maintainers manage assignment and handoffs. Maintainer-operated autonomous
-agents must be assigned before implementation and need explicit authorization
-for each newcomer-reserved `good first issue`.
+agents must be assigned before implementation of non-reserved work and must never
+claim or modify `good first issue` work.
 A reviewer does not need to be an issue assignee.
 
 
