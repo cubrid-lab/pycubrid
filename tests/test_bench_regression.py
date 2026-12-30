@@ -242,3 +242,59 @@ def test_report_only_without_threshold_passes_large_slowdown(
     assert "worst change: +400.0%" in captured.out
     assert "REGRESSION" not in captured.out
     assert captured.err == ""
+
+
+@pytest.mark.parametrize("raw_threshold", ["nan", "inf", "-inf", "-1", "-0.001"])
+def test_invalid_fail_threshold_exits_with_usage_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    raw_threshold: str,
+) -> None:
+    baseline_path = tmp_path / "baseline.json"
+    current_path = tmp_path / "current.json"
+    _write_benchmarks(baseline_path, {"select": 0.1})
+    _write_benchmarks(current_path, {"select": 0.2})
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression.main(
+            [
+                "--baseline",
+                str(baseline_path),
+                "--current",
+                str(current_path),
+                f"--fail-threshold={raw_threshold}",
+            ]
+        )
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "finite nonnegative number" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("current_median", "expected_code"),
+    [
+        pytest.param(0.09, 0, id="faster"),
+        pytest.param(0.1, 0, id="unchanged"),
+        pytest.param(0.101, 1, id="slower"),
+    ],
+)
+def test_zero_fail_threshold_flags_only_slowdowns(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    current_median: float,
+    expected_code: int,
+) -> None:
+    assert (
+        _run_report(tmp_path, {"select": 0.1}, {"select": current_median}, threshold=0)
+        == expected_code
+    )
+
+    captured = capsys.readouterr()
+    if expected_code == 1:
+        assert "REGRESSION" in captured.out
+        assert "FAIL: 1 benchmark(s) regressed beyond 0%" in captured.err
+    else:
+        assert "REGRESSION" not in captured.out
+        assert captured.err == ""
