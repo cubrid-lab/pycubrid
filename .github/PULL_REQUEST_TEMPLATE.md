@@ -104,6 +104,11 @@ Maintainer scope challenge and decision: pending or N/A (reason)
 
 <!-- Docs exceptions need real text after "Docs: not needed -" on a standalone physical source line outside quotes/comments/fences. The line may be adjacent to ordinary prose without its own paragraph. Do not leave the template placeholder as a reason. Maintainers coordinate internal reviews, labels and approved translation follow-up. -->
 
+## Agent involvement (if material)
+
+- Agent role and scope of human verification:
+- For an authorized autonomous task, local issue and accountable operator:
+
 ## Review and Final Disposition
 
 <!-- Same review criteria for human-authored and AI-assisted changes. -->

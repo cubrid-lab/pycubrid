@@ -228,6 +228,36 @@ without prior assignment or approval; maintainers evaluate the decision before
 merging. Existing code review, compatibility baseline and release/CI controls
 remain in force; this section does not create a new automated merge gate.
 
+## Bounded autonomous contribution pilot
+
+Human-only contributions and AI assistance directed by a human contributor
+remain equally welcome. Follow the normal unclaimed-issue path; no extra
+authorization, model or AI reviewer is required for human-led work.
+
+An externally or maintainer-operated autonomous agent may participate in a
+bounded, opt-in local pilot only after a maintainer explicitly authorizes the
+specific issue, expected result, allowable files and non-goals, names the
+accountable human operator, and records the actual GitHub assignee. Check
+assignees, discussion and open PRs. Do not take over claimed work; newcomer
+issues are outside this pilot, and the existing separate authorization
+rules remain intact. Stop on uncertain scope, permission, evidence or safety.
+This is not authorization for privileged workflows, merges, releases or
+public API/product-scope changes.
+
+Choose a non-reserved documentation task, offline regression or isolated
+historical evaluation. Follow the relevant [task guides](#task-routing) and
+existing validation; actual driver, protocol, CAS/LOB/TLS and database claims
+need the applicable live evidence. An offline or mocked result is not live
+verification. [Agent evaluations](agent-evals/README.md) are opt-in evidence
+about an attempt, not a merge gate or proof of driver correctness.
+Record the task, observed outcomes, limitations and review before widening
+participation.
+
+For material agent involvement, describe the agent's role and human
+verification honestly; tool names are optional unless needed to reproduce
+results. Preserve verified authorship and never represent agent review as
+human approval. The existing public API, security, CI and release rules apply.
+
 ## Agent PR scope and review guardrails
 
 These guardrails apply regardless of the implementation tool:
