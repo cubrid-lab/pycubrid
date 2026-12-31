@@ -289,13 +289,26 @@ def measure(profile: str, mode: str, count: int) -> dict[str, Any]:
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [root, env.get("PYTHONPATH")]))
     runs: list[dict[str, Any]] = []
     for trace in (False, True):
-        completed = subprocess.run(  # nosec B603 - this interpreter and this script only
-            [sys.executable, __file__, "--child", profile, mode, str(count), "1" if trace else "0"],
-            check=True,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
+        try:
+            completed = subprocess.run(  # nosec B603 - this interpreter and this script only
+                [
+                    sys.executable,
+                    __file__,
+                    "--child",
+                    profile,
+                    mode,
+                    str(count),
+                    "1" if trace else "0",
+                ],
+                check=True,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            if exc.stderr:
+                sys.stderr.write(exc.stderr)
+            raise
         runs.append(json.loads(completed.stdout.strip().splitlines()[-1]))
     plain, traced = runs
     if (
