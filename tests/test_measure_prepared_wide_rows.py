@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -56,3 +57,20 @@ def test_positive_rows_reach_measurement_without_database(
     )
     assert calls == [("text-1k", "sync", 3)]
     assert capsys.readouterr().out == '{"mode": "sync", "profile": "text-1k", "rows": 3}\n'
+
+
+def test_child_failure_writes_stderr_before_reraising(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    child_err = "OperationalError: failed to connect to CUBRID broker\n"
+
+    def fail_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise subprocess.CalledProcessError(1, cmd, output="", stderr=child_err)
+
+    monkeypatch.setattr(measure_prepared_wide_rows.subprocess, "run", fail_run)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        measure_prepared_wide_rows.measure("text-1k", "sync", 10)
+
+    assert child_err in capsys.readouterr().err
