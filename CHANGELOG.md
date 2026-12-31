@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   malformed field with exit code 2 instead of raising an unhandled traceback
   ([PR #1410](https://github.com/cubrid-lab/pycubrid/pull/1410)) by @AyushX1602.
 
+- **LOB creation:** `Connection.create_lob()` and `Lob.create()` reject a type other than BLOB (23) or
+  CLOB (24) with `ValueError` before anything is sent to the broker. The type used to be checked only
+  after the request ([PR #1413](https://github.com/cubrid-lab/pycubrid/pull/1413)).
+
 - **Stored procedures:** With autocommit on, the work of `callproc()`, `execute("CALL ...")` and
   `EVALUATE` is committed before the call returns, in the sync and the async driver. It used to be
   committed only once the value was fetched, so a procedure whose value nobody read was rolled
