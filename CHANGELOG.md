@@ -23,6 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **Benchmark regression script:** `scripts/bench_regression.py` now validates the top-level JSON
+  structure, `benchmarks` entries, and `stats`/`median` fields, reporting the file path and
+  malformed field with exit code 2 instead of raising an unhandled traceback
+  ([PR #1410](https://github.com/cubrid-lab/pycubrid/pull/1410)) by @AyushX1602.
+
 - **LOB creation:** `Connection.create_lob()` and `Lob.create()` reject a type other than BLOB (23) or
   CLOB (24) with `ValueError` before anything is sent to the broker. The type used to be checked only
   after the request ([PR #1413](https://github.com/cubrid-lab/pycubrid/pull/1413)).

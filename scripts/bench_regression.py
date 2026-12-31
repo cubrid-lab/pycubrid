@@ -32,29 +32,94 @@ import json
 import math
 import sys
 from pathlib import Path
+from typing import NoReturn
+
+
+def _input_error(message: str) -> NoReturn:
+    print(f"error: {message}", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def _extract_benchmark_name(bench: dict[object, object], index: int, path: Path) -> str:
+    raw_name = bench.get("name")
+    if raw_name is not None and not isinstance(raw_name, str):
+        _input_error(
+            f"malformed benchmark JSON {path}: 'benchmarks[{index}].name' must be a string, "
+            f"got {type(raw_name).__name__}"
+        )
+    raw_fullname = bench.get("fullname")
+    if raw_fullname is not None and not isinstance(raw_fullname, str):
+        _input_error(
+            f"malformed benchmark JSON {path}: 'benchmarks[{index}].fullname' must be a string, "
+            f"got {type(raw_fullname).__name__}"
+        )
+    name = raw_name or raw_fullname
+    if not name:
+        _input_error(
+            f"malformed benchmark JSON {path}: 'benchmarks[{index}]' is missing a "
+            "non-empty 'name' or 'fullname'"
+        )
+    return name
 
 
 def _load_medians(path: Path) -> dict[str, float]:
     """Map benchmark name -> median seconds from a pytest-benchmark JSON file."""
     try:
-        data = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"error: cannot read benchmark JSON {path}: {exc}", file=sys.stderr)
-        raise SystemExit(2) from exc
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        _input_error(f"cannot read benchmark JSON {path}: {exc}")
+
+    if not isinstance(data, dict):
+        _input_error(
+            f"malformed benchmark JSON {path}: top-level value must be an object, "
+            f"got {type(data).__name__}"
+        )
+
+    if "benchmarks" not in data:
+        _input_error(f"malformed benchmark JSON {path}: missing 'benchmarks' list")
+
+    benchmarks = data["benchmarks"]
+    if not isinstance(benchmarks, list):
+        _input_error(
+            f"malformed benchmark JSON {path}: 'benchmarks' must be a list, "
+            f"got {type(benchmarks).__name__}"
+        )
 
     medians: dict[str, float] = {}
-    for bench in data.get("benchmarks", []):
-        name = bench.get("name") or bench.get("fullname")
-        stats = bench.get("stats", {})
+    for index, bench in enumerate(benchmarks):
+        if not isinstance(bench, dict):
+            _input_error(
+                f"malformed benchmark JSON {path}: 'benchmarks[{index}]' must be an object, "
+                f"got {type(bench).__name__}"
+            )
+
+        name = _extract_benchmark_name(bench, index, path)
+        if "stats" not in bench:
+            continue
+
+        stats = bench["stats"]
+        if not isinstance(stats, dict):
+            _input_error(
+                f"malformed benchmark JSON {path}: 'benchmarks[{index}].stats' for benchmark "
+                f"{name!r} must be an object, got {type(stats).__name__}"
+            )
+
         median = stats.get("median")
-        if name and isinstance(median, (int, float)):
-            if not math.isfinite(median):
-                print(
-                    f"error: non-finite median for benchmark {name!r} in {path}: {median!r}",
-                    file=sys.stderr,
-                )
-                raise SystemExit(2)
-            medians[name] = float(median)
+        # bool subclasses int in Python; reject booleans instead of coercing True/False to 1.0/0.0.
+        if isinstance(median, bool):
+            _input_error(
+                f"malformed benchmark JSON {path}: 'benchmarks[{index}].stats.median' for "
+                f"benchmark {name!r} must be numeric, got bool ({median!r})"
+            )
+        if not isinstance(median, (int, float)):
+            continue
+        try:
+            median_float = float(median)
+        except OverflowError:
+            _input_error(f"non-finite median for benchmark {name!r} in {path}: {median!r}")
+        if not math.isfinite(median_float):
+            _input_error(f"non-finite median for benchmark {name!r} in {path}: {median!r}")
+        medians[name] = median_float
     return medians
 
 
