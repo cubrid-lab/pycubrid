@@ -43,6 +43,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   A `COMMIT` that fails, or a connection lost before it, raises, also from `close()`; a `commit()` or
   `rollback()` that the server refuses closes the connection, so that nothing commits the text later ([PR #1405](https://github.com/cubrid-lab/pycubrid/pull/1405)) by @yeongseon.
 
+### Documentation
+
+- Contributor setup now recommends the locked `uv sync` path with the
+  CI-pinned uv 0.12.17 in CONTRIBUTING.md, AGENTS.md and docs/DEVELOPMENT.md
+  (including Korean translations), with the existing pip and `make install`
+  setup kept as a fallback. Runtime code, dependency ranges, lock contents
+  and public installation instructions are unchanged (#1387).
+
 ## [1.18.1] - 2026-12-08
 
 ### Fixed
