@@ -242,3 +242,260 @@ def test_report_only_without_threshold_passes_large_slowdown(
     assert "worst change: +400.0%" in captured.out
     assert "REGRESSION" not in captured.out
     assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param([], id="list-root"),
+        pytest.param(None, id="null-root"),
+        pytest.param(42, id="int-root"),
+        pytest.param("not-an-object", id="str-root"),
+        pytest.param(True, id="bool-root"),
+    ],
+)
+@pytest.mark.parametrize("slot", ["baseline", "current"])
+def test_wrong_json_root_type_exits_with_input_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    payload: object,
+    slot: str,
+) -> None:
+    baseline_path = tmp_path / "baseline.json"
+    current_path = tmp_path / "current.json"
+    bad_path = baseline_path if slot == "baseline" else current_path
+    good_path = current_path if slot == "baseline" else baseline_path
+    bad_path.write_text(json.dumps(payload), encoding="utf-8")
+    _write_benchmarks(good_path, {"select": 0.1})
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression.main(["--baseline", str(baseline_path), "--current", str(current_path)])
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(bad_path) in captured.err
+    assert "top-level value" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_fragment"),
+    [
+        pytest.param({}, "missing 'benchmarks' list", id="missing-benchmarks"),
+        pytest.param({"benchmarks": None}, "'benchmarks' must be a list", id="null-benchmarks"),
+        pytest.param({"benchmarks": {}}, "'benchmarks' must be a list", id="dict-benchmarks"),
+        pytest.param({"benchmarks": "bad"}, "'benchmarks' must be a list", id="str-benchmarks"),
+        pytest.param({"benchmarks": 123}, "'benchmarks' must be a list", id="int-benchmarks"),
+    ],
+)
+def test_missing_or_non_list_benchmarks_exits_with_input_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    payload: dict[str, object],
+    expected_fragment: str,
+) -> None:
+    path = tmp_path / "bench.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression._load_medians(path)
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(path) in captured.err
+    assert expected_fragment in captured.err
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param(None, id="null-entry"),
+        pytest.param("bad", id="str-entry"),
+        pytest.param(123, id="int-entry"),
+        pytest.param([], id="list-entry"),
+    ],
+)
+def test_non_dict_benchmark_entry_exits_with_input_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    entry: object,
+) -> None:
+    path = tmp_path / "bench.json"
+    path.write_text(json.dumps({"benchmarks": [entry]}), encoding="utf-8")
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression._load_medians(path)
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(path) in captured.err
+    assert "benchmarks[0]" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected_field"),
+    [
+        pytest.param({"stats": {"median": 0.1}}, "benchmarks[0]", id="missing-name-and-fullname"),
+        pytest.param(
+            {"name": "", "fullname": "", "stats": {"median": 0.1}},
+            "benchmarks[0]",
+            id="empty-name-and-fullname",
+        ),
+        pytest.param(
+            {"name": 123, "stats": {"median": 0.1}},
+            "benchmarks[0].name",
+            id="non-string-name",
+        ),
+        pytest.param(
+            {"fullname": ["x"], "stats": {"median": 0.1}},
+            "benchmarks[0].fullname",
+            id="non-string-fullname",
+        ),
+    ],
+)
+def test_malformed_benchmark_name_exits_with_input_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    entry: dict[str, object],
+    expected_field: str,
+) -> None:
+    path = tmp_path / "bench.json"
+    path.write_text(json.dumps({"benchmarks": [entry]}), encoding="utf-8")
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression._load_medians(path)
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(path) in captured.err
+    assert expected_field in captured.err
+
+
+@pytest.mark.parametrize(
+    "bad_stats",
+    [
+        pytest.param(None, id="null-stats"),
+        pytest.param([], id="list-stats"),
+        pytest.param("bad", id="str-stats"),
+        pytest.param(42, id="int-stats"),
+    ],
+)
+def test_non_dict_stats_exits_with_input_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    bad_stats: object,
+) -> None:
+    path = tmp_path / "bench.json"
+    path.write_text(
+        json.dumps({"benchmarks": [{"name": "select", "stats": bad_stats}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression._load_medians(path)
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(path) in captured.err
+    assert "benchmarks[0].stats" in captured.err
+    assert "'select'" in captured.err
+
+
+@pytest.mark.parametrize("bad_median", [True, False])
+def test_bool_median_exits_with_input_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    bad_median: bool,
+) -> None:
+    path = tmp_path / "bench.json"
+    path.write_text(
+        json.dumps({"benchmarks": [{"name": "select", "stats": {"median": bad_median}}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression._load_medians(path)
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(path) in captured.err
+    assert "benchmarks[0].stats.median" in captured.err
+    assert "bool" in captured.err
+
+
+def test_huge_int_median_overflow_exits_with_input_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "huge_median.json"
+    path.write_text(
+        json.dumps({"benchmarks": [{"name": "huge", "stats": {"median": 10**400}}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_regression._load_medians(path)
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert str(path) in captured.err
+    assert "non-finite median" in captured.err
+
+
+def test_valid_pytest_benchmark_json_loads_and_compares(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_path = tmp_path / "baseline.json"
+    current_path = tmp_path / "current.json"
+    baseline_payload = {
+        "machine_info": {"node": "ci-runner"},
+        "commit_info": {"id": "abc123"},
+        "benchmarks": [
+            {
+                "group": None,
+                "name": "test_bench_select_one_row_by_pk",
+                "fullname": "tests/test_benchmarks.py::test_bench_select_one_row_by_pk",
+                "extra_info": {"workload_revision": "micro-explicit-keys-v2"},
+                "stats": {"min": 0.009, "max": 0.012, "mean": 0.0102, "median": 0.010},
+            }
+        ],
+    }
+    current_payload = {
+        "machine_info": {"node": "ci-runner"},
+        "commit_info": {"id": "def456"},
+        "benchmarks": [
+            {
+                "group": None,
+                "name": "test_bench_select_one_row_by_pk",
+                "fullname": "tests/test_benchmarks.py::test_bench_select_one_row_by_pk",
+                "extra_info": {"workload_revision": "micro-explicit-keys-v2"},
+                "stats": {"min": 0.009, "max": 0.013, "mean": 0.0105, "median": 0.011},
+            }
+        ],
+    }
+    baseline_path.write_text(json.dumps(baseline_payload), encoding="utf-8")
+    current_path.write_text(json.dumps(current_payload), encoding="utf-8")
+
+    assert (
+        bench_regression.main(
+            [
+                "--baseline",
+                str(baseline_path),
+                "--current",
+                str(current_path),
+                "--fail-threshold",
+                "20",
+            ]
+        )
+        == 0
+    )
+
+    captured = capsys.readouterr()
+    assert "test_bench_select_one_row_by_pk" in captured.out
+    assert "+10.0%" in captured.out
+    assert captured.err == ""
