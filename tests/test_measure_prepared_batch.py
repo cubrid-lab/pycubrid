@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -96,3 +97,20 @@ def test_rows_are_padded_to_the_requested_width() -> None:
     assert [row[0] for row in rows] == [0, 1]
     assert {len(row[1]) for row in rows} == {20}
     assert next(measure_prepared_batch._rows(1))[1] == "v000000000"
+
+
+def test_child_failure_writes_stderr_before_reraising(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    child_err = "OperationalError: failed to connect to CUBRID broker\n"
+
+    def fail_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise subprocess.CalledProcessError(1, cmd, output="", stderr=child_err)
+
+    monkeypatch.setattr(measure_prepared_batch.subprocess, "run", fail_run)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        measure_prepared_batch.measure("sync", 10)
+
+    assert child_err in capsys.readouterr().err
