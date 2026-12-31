@@ -46,6 +46,17 @@ DEFAULT_ROWS = (1_000, 10_000, 100_000)
 SHAPES = ("list", "generator")
 
 
+def _positive_int(value: str) -> int:
+    """Parse a positive integer for a user-facing command-line option."""
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be a positive integer") from exc
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
 def _endpoint_kwargs() -> dict[str, Any]:
     spec = importlib.util.spec_from_file_location(
         "_pycubrid_measure_endpoint",
@@ -123,11 +134,11 @@ async def _measure(kwargs: dict[str, Any], shape: str, count: int) -> dict[str, 
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--rows", type=int, nargs="+", default=list(DEFAULT_ROWS))
+    parser.add_argument("--rows", type=_positive_int, nargs="+", default=list(DEFAULT_ROWS))
     parser.add_argument("--json", type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     kwargs = _endpoint_kwargs()
     results = []
     for count in args.rows:

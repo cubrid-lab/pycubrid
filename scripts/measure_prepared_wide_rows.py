@@ -289,13 +289,26 @@ def measure(profile: str, mode: str, count: int) -> dict[str, Any]:
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [root, env.get("PYTHONPATH")]))
     runs: list[dict[str, Any]] = []
     for trace in (False, True):
-        completed = subprocess.run(  # nosec B603 - this interpreter and this script only
-            [sys.executable, __file__, "--child", profile, mode, str(count), "1" if trace else "0"],
-            check=True,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
+        try:
+            completed = subprocess.run(  # nosec B603 - this interpreter and this script only
+                [
+                    sys.executable,
+                    __file__,
+                    "--child",
+                    profile,
+                    mode,
+                    str(count),
+                    "1" if trace else "0",
+                ],
+                check=True,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            if exc.stderr:
+                sys.stderr.write(exc.stderr)
+            raise
         runs.append(json.loads(completed.stdout.strip().splitlines()[-1]))
     plain, traced = runs
     if (
@@ -310,9 +323,22 @@ def measure(profile: str, mode: str, count: int) -> dict[str, Any]:
     return plain
 
 
+def _positive_int(value: str) -> int:
+    """Parse a positive integer for a user-facing command-line option."""
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be a positive integer") from exc
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--rows", type=int, default=DEFAULT_ROWS, help="rows per connection")
+    parser.add_argument(
+        "--rows", type=_positive_int, default=DEFAULT_ROWS, help="rows per connection"
+    )
     parser.add_argument("--profiles", nargs="+", choices=PROFILES, default=list(PROFILES))
     parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
     parser.add_argument("--json", type=Path, help="also write the results to this file")

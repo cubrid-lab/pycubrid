@@ -235,22 +235,27 @@ def measure(
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [root, env.get("PYTHONPATH")]))
     runs: list[dict[str, Any]] = []
     for trace in (False, True):
-        completed = subprocess.run(  # nosec B603 - this interpreter and this script only
-            [
-                sys.executable,
-                __file__,
-                "--child",
-                mode,
-                str(count),
-                "1" if trace else "0",
-                str(chunk_size or 0),
-                str(value_bytes),
-            ],
-            check=True,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
+        try:
+            completed = subprocess.run(  # nosec B603 - this interpreter and this script only
+                [
+                    sys.executable,
+                    __file__,
+                    "--child",
+                    mode,
+                    str(count),
+                    "1" if trace else "0",
+                    str(chunk_size or 0),
+                    str(value_bytes),
+                ],
+                check=True,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            if exc.stderr:
+                sys.stderr.write(exc.stderr)
+            raise
         runs.append(json.loads(completed.stdout.strip().splitlines()[-1]))
     plain, traced = runs
     for key in ("rowcount", "count", "prepare_bytes", "execute_array_bytes"):
