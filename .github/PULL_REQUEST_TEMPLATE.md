@@ -7,8 +7,8 @@ scope, risks, dependencies and actual verification, including failures and skips
 Use closing keywords only for completed work. For a reported gap, show which
 existing alternative you tested. For a fix, give a reproduction and regression
 test or explain the limitation. For temporary tools, give an owner and exit plan.
-For maintainer-directed API, dependency or support changes, link the product
-decision. Human-led proposals may describe a pending decision under local rules.
+When a maintainer-directed change needs a product decision, link it; a routine
+fix within the existing API contract does not need one. Human-led proposals may describe a pending decision under local rules.
 -->
 
 <!--
