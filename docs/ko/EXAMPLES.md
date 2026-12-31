@@ -738,7 +738,12 @@ except pycubrid.InterfaceError as e:
 
 ## SQLAlchemy 연동
 
-pycubrid는 [sqlalchemy-cubrid](https://github.com/cubrid-lab/sqlalchemy-cubrid)의 드라이버로 동작합니다:
+pycubrid는 [sqlalchemy-cubrid](https://github.com/cubrid-lab/sqlalchemy-cubrid)의 드라이버로 동작합니다.
+이 예제는 공용 데이터베이스나 운영 데이터베이스가 아닌 **일회용 또는 연습용 데이터베이스**에서 실행하세요.
+`Base.metadata.create_all(engine)`은 `cookbook_sa_users` 테이블이 없으면 새로 생성하고,
+`session.commit()`은 `Alice` 행을 저장하므로 코드 실행이 끝난 뒤에도 테이블과 데이터가 데이터베이스에 남습니다.
+이 예제는 테이블을 자동으로 삭제하지 않으므로, 작업이 끝난 뒤 기존 사용자 데이터가 들어 있던 테이블이 아닌지
+확인한 다음 `cookbook_sa_users` 테이블을 직접 정리하세요.
 
 ```python
 from sqlalchemy import create_engine, text, Column, Integer, String
@@ -747,12 +752,6 @@ from sqlalchemy.orm import DeclarativeBase, Session
 # pycubrid 드라이버로 연결
 engine = create_engine("cubrid+pycubrid://dba@localhost:33000/testdb")
 
-# Raw SQL
-with engine.connect() as conn:
-    result = conn.execute(text("SELECT 1 + 1"))
-    print(result.scalar())  # 2
-
-# ORM
 class Base(DeclarativeBase):
     pass
 
@@ -761,16 +760,29 @@ class User(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(100))
 
-Base.metadata.create_all(engine)
+try:
+    # Raw SQL
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT 1 + 1"))
+        print(result.scalar())  # 2
 
-with Session(engine) as session:
-    session.add(User(name="Alice"))
-    session.commit()
+    # ORM (테이블과 삽입된 행이 데이터베이스에 영구 저장됩니다)
+    Base.metadata.create_all(engine)
 
-    users = session.query(User).all()
-    for u in users:
-        print(f"{u.id}: {u.name}")
+    with Session(engine) as session:
+        session.add(User(name="Alice"))
+        session.commit()
+
+        users = session.query(User).all()
+        for u in users:
+            print(f"{u.id}: {u.name}")
+finally:
+    # 종료 시 풀에 남아 있는 연결을 정리합니다
+    engine.dispose()
 ```
+
+`finally` 블록에서 `engine.dispose()`를 호출하면 커밋된 테이블과 행은 그대로 유지하면서,
+스크립트가 종료될 때 커넥션 풀의 연결을 안전하게 닫습니다.
 
 ---
 
