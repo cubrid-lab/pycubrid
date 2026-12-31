@@ -742,8 +742,8 @@ pycubrid는 [sqlalchemy-cubrid](https://github.com/cubrid-lab/sqlalchemy-cubrid)
 이 예제는 공용 데이터베이스나 운영 데이터베이스가 아닌 **일회용 또는 연습용 데이터베이스**에서 실행하세요.
 `Base.metadata.create_all(engine)`은 `cookbook_sa_users` 테이블이 없으면 새로 생성하고,
 `session.commit()`은 `Alice` 행을 저장하므로 코드 실행이 끝난 뒤에도 테이블과 데이터가 데이터베이스에 남습니다.
-이 예제는 테이블을 자동으로 삭제하지 않으므로, 작업이 끝난 뒤 기존 사용자 데이터가 들어 있던 테이블이 아닌지
-확인한 다음 `cookbook_sa_users` 테이블을 직접 정리하세요.
+이 예제는 테이블을 자동으로 삭제하지 않으므로, 작업이 끝난 뒤 이 예제가 만든 테이블이 맞는지, 기존 데이터가
+들어 있지 않은지 확인한 다음 `cookbook_sa_users` 테이블을 직접 정리하세요.
 
 ```python
 from sqlalchemy import create_engine, text, Column, Integer, String
