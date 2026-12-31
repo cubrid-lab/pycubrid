@@ -742,7 +742,12 @@ except pycubrid.InterfaceError as e:
 
 ## SQLAlchemy Integration
 
-pycubrid works as a driver for [sqlalchemy-cubrid](https://github.com/cubrid-lab/sqlalchemy-cubrid):
+pycubrid works as a driver for [sqlalchemy-cubrid](https://github.com/cubrid-lab/sqlalchemy-cubrid).
+Run this recipe against a **disposable or practice database**, not a shared or production database:
+`Base.metadata.create_all(engine)` creates the `cookbook_sa_users` table (if it does not already exist)
+and `session.commit()` persists the `Alice` row in the database after the snippet finishes.
+The example does not drop tables automatically; remove `cookbook_sa_users` manually when you are done
+(after verifying it was created by this recipe and does not hold existing data).
 
 ```python
 from sqlalchemy import create_engine, text, Column, Integer, String
@@ -751,12 +756,6 @@ from sqlalchemy.orm import DeclarativeBase, Session
 # Connect using pycubrid driver
 engine = create_engine("cubrid+pycubrid://dba@localhost:33000/testdb")
 
-# Raw SQL
-with engine.connect() as conn:
-    result = conn.execute(text("SELECT 1 + 1"))
-    print(result.scalar())  # 2
-
-# ORM
 class Base(DeclarativeBase):
     pass
 
@@ -765,16 +764,29 @@ class User(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(100))
 
-Base.metadata.create_all(engine)
+try:
+    # Raw SQL
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT 1 + 1"))
+        print(result.scalar())  # 2
 
-with Session(engine) as session:
-    session.add(User(name="Alice"))
-    session.commit()
+    # ORM (persists the table and inserted row in the database)
+    Base.metadata.create_all(engine)
 
-    users = session.query(User).all()
-    for u in users:
-        print(f"{u.id}: {u.name}")
+    with Session(engine) as session:
+        session.add(User(name="Alice"))
+        session.commit()
+
+        users = session.query(User).all()
+        for u in users:
+            print(f"{u.id}: {u.name}")
+finally:
+    # Release pooled connections cleanly on exit
+    engine.dispose()
 ```
+
+Calling `engine.dispose()` in a `finally` block closes pooled connections cleanly when the script exits,
+while leaving the committed table and row in place.
 
 ---
 
