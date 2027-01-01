@@ -139,7 +139,7 @@ Standard constructors: `Date()`, `Time()`, `Timestamp()`, `Binary()`,
 - `fetchone()` / `fetchmany(size)` / `fetchall()` — result retrieval
 - `execute(sql, params)` — qmark-style parameterized queries bound CLIENT-SIDE; SQL is fully rendered before being sent to CAS (see [PARAMETER_BINDING.md](PARAMETER_BINDING.md))
 - `callproc(procname, params)` — stored procedure calls
-- `nextset()` — DB-API compatibility method (returns `None`)
+- `nextset()` — DB-API compatibility method (raises `NotSupportedError`)
 - Iterator protocol — `for row in cursor`
 - Context manager — `with conn.cursor() as cur`
 - `description` attribute — column metadata after execute
