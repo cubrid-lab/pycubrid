@@ -598,3 +598,63 @@ def test_run_verify_keeps_a_signal_received_while_the_summary_is_written(
     argv += ["--test-results", str(tmp_path / "test")]
     argv += ["--integration-junit", str(tmp_path / "integration" / "junit.xml")]
     assert run_verify.main(argv) == 128 + signal.SIGTERM
+
+
+def _lab_stubs(tmp_path: Path, sample_exists: bool) -> Path:
+    """Fake docker and python3 on PATH; csql finds the sample only after 05_batch.py ran."""
+    log = tmp_path / "calls.log"
+    sample = tmp_path / "sample-exists"
+    if sample_exists:
+        sample.touch()
+    bodies = {
+        "docker": f"""printf 'docker port=%s' "$CUBRID_TEST_PORT" >> "{log}"
+for argument; do printf '|%s' "$argument" >> "{log}"; done
+echo >> "{log}"
+case "$*" in *example_batch_users*) [ -e "{sample}" ] ;; esac
+""",
+        "python3": f"""case "$*" in
+*wait_for_cubrid.py) printf 'wait %s:%s/%s\\n' "$CUBRID_TEST_HOST" "$CUBRID_TEST_PORT" "$CUBRID_TEST_DB" >> "{log}" ;;
+*05_batch.py) printf 'sample %s:%s/%s\\n' "$CUBRID_HOST" "$CUBRID_PORT" "$CUBRID_DATABASE" >> "{log}"; touch "{sample}" ;;
+esac
+""",
+    }
+    for name, body in bodies.items():
+        stub = tmp_path / name
+        stub.write_text("#!/bin/sh\n" + body)
+        stub.chmod(0o755)
+    return log
+
+
+@pytest.mark.parametrize("sample_exists", [False, True])
+def test_try_waits_and_adds_the_sample_only_when_it_is_missing(
+    tmp_path: Path, sample_exists: bool
+) -> None:
+    """A rerun keeps the rows, and exported endpoints cannot redirect the sample."""
+    log = _lab_stubs(tmp_path, sample_exists)
+    result = _make(
+        "try",
+        "CUBRID_TEST_PORT=33522",
+        env={
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "CUBRID_HOST": "db.example.com",
+            "CUBRID_TEST_HOST": "db.example.com",
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = log.read_text().splitlines()
+    assert calls[:2] == ["docker port=33522|compose|up|-d", "wait 127.0.0.1:33522/testdb"]
+    assert calls.count("sample 127.0.0.1:33522/testdb") == (0 if sample_exists else 1)
+    assert "SELECT id, name, age FROM example_batch_users" in calls[-1]
+    assert not any("down" in call or "DROP" in call for call in calls)
+
+
+def test_csql_opens_a_shell_or_passes_one_statement_unchanged(tmp_path: Path) -> None:
+    log = _lab_stubs(tmp_path, sample_exists=True)
+    env = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    shell = "docker port=33000|compose|exec|cubrid|csql|-u|dba|testdb"
+    statement = """SELECT 'it works', "id" FROM db_root; -- `x`"""
+    assert _make("csql", env=env).returncode == 0
+    assert _make("csql", f"SQL={statement}", env=env).returncode == 0
+    # Each argument is logged after its own "|", so a split statement would not match.
+    one = shell.replace("exec|", "exec|-T|") + f"|-c|{statement}"
+    assert log.read_text().splitlines() == [shell, one]

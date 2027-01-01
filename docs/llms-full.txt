@@ -12310,6 +12310,9 @@ CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33522 \
 
 ```bash
 make docker-up                            # 127.0.0.1:33000에서 CUBRID 시작
+make try                                  # 준비될 때까지 기다리고, 예제 행이 없으면 넣은 뒤 조회
+make csql                                 # CUBRID SQL 셸 열기(;exit로 종료)
+make csql SQL="SELECT VERSION()"          # 문장 하나만 실행
 make docker-down                          # 컨테이너와 네트워크 제거, 데이터 유지
 make docker-clean                         # 파괴적: 데이터 볼륨까지 삭제
 ```
