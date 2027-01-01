@@ -114,8 +114,9 @@ make try
 make csql SQL="SELECT VERSION()"
 ```
 
-`make try` starts CUBRID in Docker and waits for it. Use `make csql SQL="..."` or a short pycubrid script to reproduce.
+`make try` starts CUBRID in Docker and waits for it. Reproduce with a short pycubrid script, because `make csql SQL="..."` does not use the driver; use it to look at the data and the server.
 
+- Start both runs from the same data: use tables of your own, and recreate them in between.
 - Show the person you work with the command, the CUBRID version and both results, and suggest that they run it themselves.
 - If Docker is not available, say that this was not run. Offline tests do not replace it.
 - Changes to documentation only do not need it.
