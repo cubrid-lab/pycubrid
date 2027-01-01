@@ -419,8 +419,9 @@ OperationalError: ... (during connection handshake)
 ```
 UnknownConnectionOptionWarning: Unknown connection option ignored by pycubrid:
 'read_timout' (did you mean 'read_timeout'?). Supported options: autocommit,
-connect_timeout, database, decode_collections, enable_timing, fetch_size, host,
-json_deserializer, no_backslash_escapes, password, port, read_timeout, ssl, user.
+charset, connect_timeout, database, decode_collections, enable_timing,
+fetch_size, host, json_deserializer, no_backslash_escapes, password, port,
+read_timeout, ssl, user.
 ```
 
 **원인:**
