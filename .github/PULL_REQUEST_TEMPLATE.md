@@ -26,8 +26,8 @@ protocol or SQL changes, add the live result with the CUBRID and Python versions
 
 -
 
-<!-- No docs change needed? Outside this comment, add the line "Docs: not needed - " followed by
-your reason, or say that you requested the existing maintainer label exception. -->
+<!-- No docs change needed? Below this comment, add the line "Docs: not needed - " followed by your
+reason, not as a list item, or say that you requested the existing maintainer label exception. -->
 
 ## Related issues
 
