@@ -158,8 +158,10 @@ docker-up: ## Start CUBRID Docker container (published on 127.0.0.1:CUBRID_TEST_
 # CUBRID_TEST_URL or CUBRID_HOST cannot send the sample rows to another server.
 LAB_CSQL = CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) docker compose exec -T cubrid csql -u dba testdb
 TRY_SQL = SELECT id, name, age FROM example_batch_users ORDER BY id
-# $(value) passes SQL on as typed: without it Make would expand a "$" in the statement.
+# Pass SQL on as typed: without $(value) and unexport, Make would expand "$(...)" in the
+# statement and could run it as a command on this machine.
 export LAB_SQL = $(value SQL)
+unexport SQL
 
 try: ## Start CUBRID, wait until it answers, add sample rows if they are missing and query them
 	@$(PYTHON) -c 'import pycubrid' || { echo "ERROR: run 'make install' in the project environment first" >&2; exit 1; }
