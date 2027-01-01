@@ -19,6 +19,60 @@ Write GitHub issues, PRs and comments in English; localized documentation remain
 welcome, and no specific translation tool is required.
 
 
+## Try CUBRID in five minutes
+
+Before you change the driver, run it against a real CUBRID server. First follow
+[Installation](#installation); you also need `make` and Docker with Compose v2. The first
+start downloads the database image, which takes longer on a slow connection.
+
+**1. Start it.** This starts CUBRID on this machine, waits until it answers and shows five
+sample rows. Port 33000 must be free; otherwise add `CUBRID_TEST_PORT=33522`, or any free
+port, to each `make` command here.
+
+```bash
+make try
+```
+
+**2. Query it.** First with CUBRID's own SQL shell, then through pycubrid:
+
+```bash
+make csql SQL="SELECT name FROM example_batch_users WHERE age > 30"
+python examples/01_connect.py
+```
+
+`make csql` without `SQL` opens the shell, where you can type any SQL; `;exit` leaves it.
+This is a practice database, so create tables and try things. On another port, put
+`CUBRID_PORT=33522` in front of `python examples/01_connect.py`.
+
+**3. Change the driver and run it again.** In `pycubrid/connection.py`, find
+`get_server_version` and change `return version` to `return "my change " + version`. Your
+installation uses these files directly, so the next run shows the change, and a live test
+notices it:
+
+```bash
+python examples/01_connect.py
+CUBRID_TEST_HOST=127.0.0.1 python -m pytest tests/test_integration.py -k server_version
+```
+
+On another port, also set `CUBRID_TEST_PORT=33522` for pytest. Undo the edit with
+`git checkout pycubrid/connection.py`, and the test passes again.
+
+**4. Stop it, then run every integration test.** `make docker-down` keeps your data for the
+next `make try`. `make integration` starts a separate, empty CUBRID and removes only that one:
+
+```bash
+make docker-down
+make integration
+```
+
+If a step fails, see [Troubleshooting](docs/TROUBLESHOOTING.md). For a slower introduction,
+follow [Your First CUBRID Connection](docs/quickstart.md).
+
+**In your pull request.** If you changed SQL, connections, types or transactions, add the
+command you ran, the CUBRID version and what it printed. If you could not run it, say so;
+that does not stop you from opening the pull request. Changes to documentation only do not
+need this.
+
 ## Suggest improvements and credit problem discovery
 
 We welcome **issues proposed by users**, not only pull requests solving
