@@ -83,7 +83,7 @@ MY_TYPE = DBAPIType("MY_TYPE", frozenset({1, 2, 3}))
 
 # 정수 타입 코드와 비교
 assert MY_TYPE == 1      # True — 1은 집합에 있음
-assert MY_TYPE == 4      # False — 4는 집합에 없음
+assert not (MY_TYPE == 4)      # False — 4는 집합에 없음
 assert MY_TYPE != 4      # True
 
 # 다른 DBAPIType 인스턴스와 비교
