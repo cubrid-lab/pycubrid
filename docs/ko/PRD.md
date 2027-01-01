@@ -141,7 +141,7 @@ Windows에서는 `zoneinfo`가 TZ 타입에 필요로 하는 IANA 타임존 데�
 - `fetchone()` / `fetchmany(size)` / `fetchall()` — 결과 조회
 - `execute(sql, params)` — 클라이언트 측에서 바인딩되는 qmark 방식의 파라미터화된 쿼리; SQL은 CAS로 전송되기 전에 완전히 렌더링됩니다([PARAMETER_BINDING.md](PARAMETER_BINDING.md) 참고)
 - `callproc(procname, params)` — 저장 프로시저 호출
-- `nextset()` — DB-API 호환 메서드(`None` 반환)
+- `nextset()` — DB-API 호환 메서드(`NotSupportedError` 발생)
 - 이터레이터 프로토콜 — `for row in cursor`
 - 컨텍스트 매니저 — `with conn.cursor() as cur`
 - `description` 속성 — 실행 후의 컬럼 메타데이터

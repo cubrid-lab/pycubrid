@@ -915,10 +915,13 @@ cur.executemany(
 def nextset(self) -> None
 ```
 
-DB-API 호환 메서드. pycubrid는 이 인터페이스로 여러 서버 결과 집합을 노출하지 않으므로, `nextset()`은 커서가 열려 있는지 확인한 후 항상 `None`을 반환합니다.
+DB-API 호환 메서드. CUBRID는 다중 결과 집합을 지원하지 않으므로, `nextset()`은 커서가 열려 있는지 확인한 후 항상 `NotSupportedError("CUBRID does not support multiple result sets")`를 발생시킵니다.
 
 ```python
-assert cur.nextset() is None
+try:
+    cur.nextset()
+except pycubrid.NotSupportedError:
+    pass  # CUBRID는 다중 결과 집합을 지원하지 않음
 ```
 
 ---
@@ -1371,14 +1374,14 @@ if not await conn.ping(reconnect=False):
 | `fetchone()` | `async def fetchone(self) -> tuple[Any, ...] \| None` | 한 행 또는 `None` 반환 |
 | `fetchmany()` | `async def fetchmany(self, size: int \| None = None) -> list[tuple[Any, ...]]` | 생략/`None`은 `arraysize` 사용; 일반 `int`만 허용하고 0·음수는 `DeprecationWarning`과 함께 `[]` 반환(2.0은 `ProgrammingError`) |
 | `fetchall()` | `async def fetchall(self) -> list[tuple[Any, ...]]` | 남은 행 반환 |
-| `nextset()` | `async def nextset(self) -> None` | DB-API 호환 메서드. 항상 `None` 반환 |
+| `nextset()` | `async def nextset(self) -> None` | DB-API 호환 메서드. 커서 상태 확인 후 `NotSupportedError` 발생 |
 | `close()` | `async def close(self) -> None` | 활성 쿼리 핸들 해제 |
 
 ```python
 cur = conn.cursor()          # await 불가
 await cur.execute("SELECT * FROM users WHERE age > ?", [21])
 rows = await cur.fetchall()
-assert await cur.nextset() is None
+# await cur.nextset() 호출 시 pycubrid.NotSupportedError 발생
 ```
 
 ---

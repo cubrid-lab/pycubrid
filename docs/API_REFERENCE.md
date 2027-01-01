@@ -951,11 +951,15 @@ row iterator blocks the loop the same way. Where a cancellation lands:
 def nextset(self) -> None
 ```
 
-DB-API compatibility method. pycubrid does not expose multiple server result sets through this
-interface, so `nextset()` always returns `None` after checking that the cursor is still open.
+DB-API compatibility method. CUBRID does not support multiple result sets, so `nextset()`
+always raises `NotSupportedError("CUBRID does not support multiple result sets")` after
+checking that the cursor is still open.
 
 ```python
-assert cur.nextset() is None
+try:
+    cur.nextset()
+except pycubrid.NotSupportedError:
+    pass  # CUBRID does not support multiple result sets
 ```
 
 ---
@@ -1426,14 +1430,14 @@ Async counterpart to `Cursor`.
 | `fetchone()` | `async def fetchone(self) -> tuple[Any, ...] \| None` | Returns one row or `None` |
 | `fetchmany()` | `async def fetchmany(self, size: int \| None = None) -> list[tuple[Any, ...]]` | Omitted/`None` uses `arraysize`; plain `int` required, nonpositive integers return `[]` with a `DeprecationWarning` (2.0 raises `ProgrammingError`) |
 | `fetchall()` | `async def fetchall(self) -> list[tuple[Any, ...]]` | Returns remaining rows |
-| `nextset()` | `async def nextset(self) -> None` | DB-API compatibility method; always returns `None` |
+| `nextset()` | `async def nextset(self) -> None` | DB-API compatibility method; raises `NotSupportedError` after checking cursor state |
 | `close()` | `async def close(self) -> None` | Releases active query handle |
 
 ```python
 cur = conn.cursor()          # not awaitable
 await cur.execute("SELECT * FROM users WHERE age > ?", [21])
 rows = await cur.fetchall()
-assert await cur.nextset() is None
+# await cur.nextset() raises pycubrid.NotSupportedError
 ```
 
 ---
