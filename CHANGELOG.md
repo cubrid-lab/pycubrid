@@ -17,13 +17,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   connection disconnected, invalidates its cursor and schema result handles, and can be called
   more than once. With asyncio's own event loops it closes the socket before it returns, also
   when the owning loop is stopped or closed; a transport that exposes no socket closes it when its
-  loop next runs (#1395).
+  loop next runs (#1395, #1397).
 
 - **Contributor commands:** In a repository checkout, `make try` starts CUBRID in Docker, waits until it
   answers and shows sample rows, and `make csql` opens CUBRID's SQL shell or runs one statement
   ([PR #1454](https://github.com/cubrid-lab/pycubrid/pull/1454)) by @yeongseon.
-
-* **aio:** add AsyncConnection.terminate() for cleanup without awaiting ([#1397](https://github.com/cubrid-lab/pycubrid/issues/1397)) ([f035b74](https://github.com/cubrid-lab/pycubrid/commit/f035b74520bea5d280e87b6507bb10575443d698))
 
 ### Removed
 
@@ -38,7 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - **LOB creation:** `Connection.create_lob()` and `Lob.create()` reject a type other than BLOB (23) or
   CLOB (24) with `ValueError` before anything is sent to the broker. The type used to be checked only
-  after the request ([PR #1413](https://github.com/cubrid-lab/pycubrid/pull/1413)).
+  after the request ([PR #1413](https://github.com/cubrid-lab/pycubrid/pull/1413)) by @ibajay.
 
 - **Stored procedures:** With autocommit on, the work of `callproc()`, `execute("CALL ...")` and
   `EVALUATE` is committed before the call returns, in the sync and the async driver. It used to be
@@ -50,6 +48,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   committed once the rows of the first statement are read, or the cursor or connection is closed.
   A `COMMIT` that fails, or a connection lost before it, raises, also from `close()`; a `commit()` or
   `rollback()` that the server refuses closes the connection, so that nothing commits the text later ([PR #1405](https://github.com/cubrid-lab/pycubrid/pull/1405)) by @yeongseon.
+
+- Unsupported parameter errors now identify the rejected Python type in literal
+  and prepared binding, without including SQL or parameter values. The exception
+  class and accepted parameter types are unchanged (#1378, #1379).
 
 * **scripts:** reject nonpositive --rows in measurement scripts ([#1451](https://github.com/cubrid-lab/pycubrid/issues/1451)) ([286a0b4](https://github.com/cubrid-lab/pycubrid/commit/286a0b4c2b2f564372ec9d70d0dbaceb9cfd30b2))
 * **scripts:** surface child stderr when measurement subprocess fails ([#1452](https://github.com/cubrid-lab/pycubrid/issues/1452)) ([e1fda1c](https://github.com/cubrid-lab/pycubrid/commit/e1fda1cc989abdf19e05c043d7de9d4545f9311c))
@@ -63,14 +65,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 * make PR preparation and writing guidance explicit ([#1420](https://github.com/cubrid-lab/pycubrid/issues/1420)) ([fdbf9f4](https://github.com/cubrid-lab/pycubrid/commit/fdbf9f4ed52439d2fece57a2b93ef427896efeb1))
 * reserve good first issues exclusively for human-led contributions ([#1418](https://github.com/cubrid-lab/pycubrid/issues/1418)) ([e955e41](https://github.com/cubrid-lab/pycubrid/commit/e955e41dbb6a79ae7e1a0403b8e3b925e48b1a66))
 * shorten the pull request template ([#1453](https://github.com/cubrid-lab/pycubrid/issues/1453)) ([d268022](https://github.com/cubrid-lab/pycubrid/commit/d268022e5eb7a5c3af6da182175c321b0861cc0f))
-
-## [1.18.1] - 2026-12-08
-
-### Fixed
-
-- Unsupported parameter errors now identify the rejected Python type in literal
-  and prepared binding, without including SQL or parameter values. The exception
-  class and accepted parameter types are unchanged (#1378, #1379).
 
 ## [1.18.0] - 2026-12-05
 
