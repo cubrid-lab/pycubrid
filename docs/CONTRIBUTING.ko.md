@@ -7,6 +7,58 @@
 GitHub 이슈, PR과 댓글은 영어로 작성하세요. 현지화 문서 기여는 환영하며,
 특정 번역 도구를 사용할 필요는 없습니다.
 
+## 5분 만에 CUBRID 써 보기
+
+드라이버를 고치기 전에 실제 CUBRID 서버에서 한번 돌려 보세요. 먼저 [설치](#설치)를 마치세요.
+`make`와 Compose v2가 포함된 Docker도 필요합니다. 처음에는 데이터베이스 이미지를 내려받으므로
+느린 네트워크에서는 더 걸립니다.
+
+**1. 시작하기.** 이 컴퓨터에 CUBRID를 띄우고, 응답할 때까지 기다린 뒤 예제 행 다섯 개를
+보여 줍니다. 33000번 포트가 비어 있어야 합니다. 비어 있지 않으면 여기 나오는 `make` 명령마다
+`CUBRID_TEST_PORT=33522`처럼 빈 포트를 붙이세요.
+
+```bash
+make try
+```
+
+**2. 쿼리하기.** 먼저 CUBRID의 기본 SQL 셸로, 다음에는 pycubrid로 조회합니다:
+
+```bash
+make csql SQL="SELECT name FROM example_batch_users WHERE age > 30"
+python examples/01_connect.py
+```
+
+`SQL` 없이 `make csql`을 실행하면 셸이 열려 어떤 SQL이든 입력할 수 있고, `;exit`로 나옵니다.
+연습용 데이터베이스이니 테이블을 만들며 마음껏 써 보세요. 다른 포트를 쓴다면
+`python examples/01_connect.py` 앞에 `CUBRID_PORT=33522`를 붙이세요.
+
+**3. 드라이버를 고쳐 다시 돌려 보기.** `pycubrid/connection.py`에서 `get_server_version`을 찾아
+`return version`을 `return "my change " + version`으로 바꾸세요. 설치된 패키지가 이 파일을 직접
+쓰므로 다음 실행에 바로 나타나고, 실제 서버 테스트도 변화를 잡아냅니다:
+
+```bash
+python examples/01_connect.py
+CUBRID_TEST_HOST=127.0.0.1 python -m pytest tests/test_integration.py -k server_version
+```
+
+다른 포트를 쓴다면 pytest에도 `CUBRID_TEST_PORT=33522`를 지정하세요.
+`git checkout pycubrid/connection.py`로 되돌리면 테스트가 다시 통과합니다.
+
+**4. 멈추고 전체 통합 테스트 돌리기.** `make docker-down`은 다음 `make try`를 위해 데이터를
+남깁니다. `make integration`은 비어 있는 CUBRID를 따로 띄우고 그것만 지웁니다:
+
+```bash
+make docker-down
+make integration
+```
+
+막히면 [문제 해결](TROUBLESHOOTING.md)을 보세요. 더 천천히 배우려면
+[첫 CUBRID 연결](quickstart.md)을 따라 하세요.
+
+**PR에 적을 것.** SQL, 연결, 타입, 트랜잭션을 고쳤다면 직접 돌린 명령, CUBRID 버전, 출력 결과를
+적어 주세요. 돌리지 못했다면 그렇게 적으면 되고, 그래도 PR을 열 수 있습니다. 문서만 고친
+PR에는 필요 없습니다.
+
 ## 개발 환경 설정
 
 ### 사전 준비
