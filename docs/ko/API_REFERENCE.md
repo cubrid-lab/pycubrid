@@ -964,7 +964,7 @@ results = cur.executemany_batch([
 def fetchone(self) -> tuple[Any, ...] | None
 ```
 
-쿼리 결과 집합의 다음 행을 가져옵니다. 더 이상 행이 없으면 `None`을 반환합니다. 로컬 버퍼가 소진되면 서버에서 자동으로 더 가져옵니다 (fetch당 100행).
+쿼리 결과 집합의 다음 행을 가져옵니다. 더 이상 행이 없으면 `None`을 반환합니다. 로컬 버퍼가 소진되면 서버에서 자동으로 더 가져옵니다 (fetch당 최대 [`fetch_size`](#fetch_size)행, 기본값은 연결의 `fetch_size`).
 
 ```python
 cur.execute("SELECT name, age FROM users")
@@ -1234,6 +1234,26 @@ def arraysize(self, value: int) -> None
 
 ---
 
+#### `fetch_size`
+
+```python
+@property
+def fetch_size(self) -> int
+
+@fetch_size.setter
+def fetch_size(self, value: int) -> None
+```
+
+이 커서가 서버 `FETCH` 왕복 한 번마다 CAS 브로커에 요청하는 행 수. 기본값은 연결의 `fetch_size`(별도 설정이 없으면 `100`)입니다.
+
+`fetchmany()`가 호출자에게 반환하는 기본 행 수만 정하는 `arraysize`와 달리, `fetch_size`는 `fetchone()`, `fetchmany()`, `fetchall()` 중 로컬 버퍼를 다시 채울 때 네트워크 왕복당 서버에 요청하는 행 수를 제어합니다.
+
+값은 `1` 이상의 정수여야 합니다(불리언과 실수는 허용하지 않음). `AsyncCursor.fetch_size`에도 같은 검증을 적용합니다.
+
+**발생:** `1` 이상의 정수가 아닌 값으로 설정하면 `ProgrammingError`. 잘못된 값을 대입해도 이전 값은 변경되지 않습니다.
+
+---
+
 ### 이터레이터 프로토콜
 
 `Cursor`는 이터레이터 프로토콜을 구현해 결과 행을 직접 반복할 수 있습니다:
@@ -1380,6 +1400,8 @@ await cur.execute("SELECT * FROM users WHERE age > ?", [21])
 rows = await cur.fetchall()
 assert await cur.nextset() is None
 ```
+
+`AsyncCursor`도 `Cursor`와 같은 [`fetch_size`](#fetch_size) 속성을 제공하며(기본값은 연결의 `fetch_size`, `1` 이상의 정수만 허용하고 그 외에는 `ProgrammingError` 발생), `arraysize`, `description`, `rowcount`, `lastrowid`도 함께 제공합니다.
 
 ---
 

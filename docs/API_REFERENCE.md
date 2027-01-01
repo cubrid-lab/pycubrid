@@ -1001,7 +1001,7 @@ results = cur.executemany_batch([
 def fetchone(self) -> tuple[Any, ...] | None
 ```
 
-Fetch the next row of a query result set. Returns `None` when no more rows are available. Automatically fetches more rows from the server when the local buffer is exhausted (100 rows per fetch).
+Fetch the next row of a query result set. Returns `None` when no more rows are available. Automatically fetches more rows from the server when the local buffer is exhausted (up to [`fetch_size`](#fetch_size) rows per fetch, defaulting to the connection's `fetch_size`).
 
 ```python
 cur.execute("SELECT name, age FROM users")
@@ -1278,6 +1278,26 @@ assignment leaves the previous value unchanged.
 
 ---
 
+#### `fetch_size`
+
+```python
+@property
+def fetch_size(self) -> int
+
+@fetch_size.setter
+def fetch_size(self, value: int) -> None
+```
+
+Number of rows requested from the CAS broker per server `FETCH` round-trip for this cursor. Defaults to the connection's `fetch_size` (`100` unless configured otherwise).
+
+Unlike `arraysize`, which only sets the default number of rows returned to the caller by `fetchmany()`, `fetch_size` controls how many rows are requested from the server per network round-trip when refilling the local buffer during `fetchone()`, `fetchmany()`, and `fetchall()`.
+
+The value must be an integer `>= 1` (booleans and floats are not accepted). This validation also applies to `AsyncCursor.fetch_size`.
+
+**Raises:** `ProgrammingError` if the value is not an integer `>= 1`. An invalid assignment leaves the previous value unchanged.
+
+---
+
 ### Iterator Protocol
 
 `Cursor` implements the iterator protocol, allowing you to iterate directly over result rows:
@@ -1435,6 +1455,11 @@ await cur.execute("SELECT * FROM users WHERE age > ?", [21])
 rows = await cur.fetchall()
 assert await cur.nextset() is None
 ```
+
+`AsyncCursor` exposes the same [`fetch_size`](#fetch_size) property as `Cursor`
+(defaulting to the connection's `fetch_size`, accepting integers `>= 1`, and
+raising `ProgrammingError` for any other value), alongside `arraysize`,
+`description`, `rowcount`, and `lastrowid`.
 
 ---
 
