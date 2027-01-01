@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.19.0](https://github.com/cubrid-lab/pycubrid/compare/v1.18.1...v1.19.0) (2027-01-01)
+
+
+### Added
+
+* **aio:** add AsyncConnection.terminate() for cleanup without awaiting ([#1397](https://github.com/cubrid-lab/pycubrid/issues/1397)) ([f035b74](https://github.com/cubrid-lab/pycubrid/commit/f035b74520bea5d280e87b6507bb10575443d698))
+
+
+### Fixed
+
+* commit a text of several statements that the server left open ([#1405](https://github.com/cubrid-lab/pycubrid/issues/1405)) ([81dbd57](https://github.com/cubrid-lab/pycubrid/commit/81dbd57fd4e9492516d9345a92f5fb29ad4aed41))
+* commit an autocommitted CALL before execute() returns ([#1401](https://github.com/cubrid-lab/pycubrid/issues/1401)) ([f512fc9](https://github.com/cubrid-lab/pycubrid/commit/f512fc914e3d884b0165c5731415d180bcedd940))
+* diagnose malformed benchmark JSON structure in _load_medians ([#1410](https://github.com/cubrid-lab/pycubrid/issues/1410)) ([e0a376f](https://github.com/cubrid-lab/pycubrid/commit/e0a376f68798b0fa3a45f33825b85da52e78c4e4))
+* **lob:** validate LOB type before creating on broker ([#1413](https://github.com/cubrid-lab/pycubrid/issues/1413)) ([1af5266](https://github.com/cubrid-lab/pycubrid/commit/1af526600f06f91ce7bca1fecc00f99ac8ae5911))
+* **scripts:** reject nonpositive --rows in measurement scripts ([#1451](https://github.com/cubrid-lab/pycubrid/issues/1451)) ([286a0b4](https://github.com/cubrid-lab/pycubrid/commit/286a0b4c2b2f564372ec9d70d0dbaceb9cfd30b2))
+* **scripts:** surface child stderr when measurement subprocess fails ([#1452](https://github.com/cubrid-lab/pycubrid/issues/1452)) ([e1fda1c](https://github.com/cubrid-lab/pycubrid/commit/e1fda1cc989abdf19e05c043d7de9d4545f9311c))
+
+
+### Documentation
+
+* add a five-minute CUBRID walkthrough to the contributing guide ([#1455](https://github.com/cubrid-lab/pycubrid/issues/1455)) ([ec5febb](https://github.com/cubrid-lab/pycubrid/commit/ec5febb18553f9185dd9e54b67cb93749fafa71c))
+* define bounded autonomous contribution pilot ([#1417](https://github.com/cubrid-lab/pycubrid/issues/1417)) ([32a7744](https://github.com/cubrid-lab/pycubrid/commit/32a7744465704dec88ea322fb3eda579a7551715))
+* **examples:** clarify persistent table effects and engine disposal in SQLAlchemy recipe ([#1419](https://github.com/cubrid-lab/pycubrid/issues/1419)) ([5d7cc30](https://github.com/cubrid-lab/pycubrid/commit/5d7cc30e50b303d75f9a6e6f40ade66ee9a79718))
+* link the organization PR review standard ([#1384](https://github.com/cubrid-lab/pycubrid/issues/1384)) ([ee91b08](https://github.com/cubrid-lab/pycubrid/commit/ee91b0871b9e43f25f9cd746c4a4f1783e6d659f))
+* make PR preparation and writing guidance explicit ([#1420](https://github.com/cubrid-lab/pycubrid/issues/1420)) ([fdbf9f4](https://github.com/cubrid-lab/pycubrid/commit/fdbf9f4ed52439d2fece57a2b93ef427896efeb1))
+* reserve good first issues exclusively for human-led contributions ([#1418](https://github.com/cubrid-lab/pycubrid/issues/1418)) ([e955e41](https://github.com/cubrid-lab/pycubrid/commit/e955e41dbb6a79ae7e1a0403b8e3b925e48b1a66))
+* shorten the pull request template ([#1453](https://github.com/cubrid-lab/pycubrid/issues/1453)) ([d268022](https://github.com/cubrid-lab/pycubrid/commit/d268022e5eb7a5c3af6da182175c321b0861cc0f))
+
 ## [1.18.1](https://github.com/cubrid-lab/pycubrid/compare/v1.18.0...v1.18.1) (2026-12-08)
 
 
