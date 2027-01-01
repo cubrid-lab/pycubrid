@@ -158,13 +158,14 @@ docker-up: ## Start CUBRID Docker container (published on 127.0.0.1:CUBRID_TEST_
 # CUBRID_TEST_URL or CUBRID_HOST cannot send the sample rows to another server.
 LAB_CSQL = CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) docker compose exec -T cubrid csql -u dba testdb
 TRY_SQL = SELECT id, name, age FROM example_batch_users ORDER BY id
-export SQL
+# $(value) passes SQL on as typed: without it Make would expand a "$" in the statement.
+export LAB_SQL = $(value SQL)
 
 try: ## Start CUBRID, wait until it answers, add sample rows if they are missing and query them
 	@$(PYTHON) -c 'import pycubrid' || { echo "ERROR: run 'make install' in the project environment first" >&2; exit 1; }
 	@$(MAKE) --no-print-directory docker-up
-	@CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) CUBRID_TEST_DB=testdb \
-		CUBRID_TEST_USER=dba CUBRID_TEST_PASSWORD= $(PYTHON) scripts/wait_for_cubrid.py
+	@CUBRID_TEST_URL= CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) \
+		CUBRID_TEST_DB=testdb CUBRID_TEST_USER=dba CUBRID_TEST_PASSWORD= $(PYTHON) scripts/wait_for_cubrid.py
 	@$(LAB_CSQL) -c "$(TRY_SQL)" >/dev/null 2>&1 || \
 		CUBRID_HOST=127.0.0.1 CUBRID_PORT=$(CUBRID_TEST_PORT) CUBRID_DATABASE=testdb \
 		CUBRID_USER=dba CUBRID_PASSWORD= $(PYTHON) examples/05_batch.py
@@ -172,7 +173,7 @@ try: ## Start CUBRID, wait until it answers, add sample rows if they are missing
 
 csql: ## Open CUBRID's own SQL shell on the make docker-up database, or run one statement with SQL="..."
 ifdef SQL
-	@$(LAB_CSQL) -c "$$SQL"
+	@$(LAB_CSQL) -c "$$LAB_SQL"
 else
 	@CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) docker compose exec cubrid csql -u dba testdb
 endif

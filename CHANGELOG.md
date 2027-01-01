@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   when the owning loop is stopped or closed; a transport that exposes no socket closes it when its
   loop next runs (#1395).
 
+- **Contributor commands:** In a repository checkout, `make try` starts CUBRID in Docker, waits until it
+  answers and shows sample rows, and `make csql` opens CUBRID's SQL shell or runs one statement
+  ([PR #1454](https://github.com/cubrid-lab/pycubrid/pull/1454)) by @yeongseon.
+
 ### Removed
 
 - **The unused FC3 and FC4 packets (#1130)** — `ExecutePacket`, `GetDbParameterPacket` and `PacketWriter.add_cache_time()` had no production caller once Compat was gone, so they left `pycubrid.protocol` and `pycubrid.packet`. Neither module is public, and `executemany(..., prepared=True)` keeps its wire behavior.

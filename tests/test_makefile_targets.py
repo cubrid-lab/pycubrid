@@ -613,7 +613,7 @@ echo >> "{log}"
 case "$*" in *example_batch_users*) [ -e "{sample}" ] ;; esac
 """,
         "python3": f"""case "$*" in
-*wait_for_cubrid.py) printf 'wait %s:%s/%s\\n' "$CUBRID_TEST_HOST" "$CUBRID_TEST_PORT" "$CUBRID_TEST_DB" >> "{log}" ;;
+*wait_for_cubrid.py) printf 'wait%s %s:%s/%s\\n' "$CUBRID_TEST_URL" "$CUBRID_TEST_HOST" "$CUBRID_TEST_PORT" "$CUBRID_TEST_DB" >> "{log}" ;;
 *05_batch.py) printf 'sample %s:%s/%s\\n' "$CUBRID_HOST" "$CUBRID_PORT" "$CUBRID_DATABASE" >> "{log}"; touch "{sample}" ;;
 esac
 """,
@@ -638,6 +638,8 @@ def test_try_waits_and_adds_the_sample_only_when_it_is_missing(
             "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
             "CUBRID_HOST": "db.example.com",
             "CUBRID_TEST_HOST": "db.example.com",
+            # The endpoint resolver rejects this scheme, so it must not reach the probe.
+            "CUBRID_TEST_URL": "cubrid+pycubrid://db.example.com/other",
         },
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -652,7 +654,7 @@ def test_csql_opens_a_shell_or_passes_one_statement_unchanged(tmp_path: Path) ->
     log = _lab_stubs(tmp_path, sample_exists=True)
     env = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
     shell = "docker port=33000|compose|exec|cubrid|csql|-u|dba|testdb"
-    statement = """SELECT 'it works', "id" FROM db_root; -- `x`"""
+    statement = """SELECT 'it works', "id", '$5' FROM db_root; -- `x`"""
     assert _make("csql", env=env).returncode == 0
     assert _make("csql", f"SQL={statement}", env=env).returncode == 0
     # Each argument is logged after its own "|", so a split statement would not match.
