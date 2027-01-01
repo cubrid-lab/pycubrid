@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [1.19.0] - 2027-01-01
 
+This release adds `AsyncConnection.terminate()` and fixes work that autocommit left uncommitted after a stored procedure call or a text of several statements. If you use autocommit, read the Upgrade notes: these fixes change when results end, what `rollback()` undoes and when `close()` can raise.
+
+### Upgrade notes
+
+- **Stored procedures with autocommit on:** `callproc()`, `execute("CALL ...")` and `EVALUATE` now commit before they return ([#1401](https://github.com/cubrid-lab/pycubrid/pull/1401)) by @yeongseon.
+    - A `rollback()` after the call no longer undoes its work, even if you did not fetch the value. Turn autocommit off to decide yourself.
+    - The commit ends results that other cursors on the same connection have not read completely: their next fetch raises `DatabaseError` (`-1012`) or `InterfaceError`. Before, this happened only once the value was fetched. Read those results first, use another connection, or turn autocommit off.
+    - Each such call costs one more round trip.
+
+- **Several statements in one text with autocommit on:** closing the cursor or the connection now commits the open work of a text such as `SELECT ...; INSERT ...`, so `close()` raises if that commit fails. It used to lose the work silently. See [the connection guide](https://github.com/cubrid-lab/pycubrid/blob/main/docs/CONNECTION.md#several-statements-in-one-text) ([#1405](https://github.com/cubrid-lab/pycubrid/pull/1405)) by @yeongseon.
+
 ### Added
 
 - **Async connections:** `AsyncConnection.terminate()` closes a connection without awaiting,
@@ -17,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   connection disconnected, invalidates its cursor and schema result handles, and can be called
   more than once. With asyncio's own event loops it closes the socket before it returns, also
   when the owning loop is stopped or closed; a transport that exposes no socket closes it when its
-  loop next runs (#1395, #1397).
+  loop next runs (#1395, [PR #1397](https://github.com/cubrid-lab/pycubrid/pull/1397)) by @paikend.
 
 - **Contributor commands:** In a repository checkout, `make try` starts CUBRID in Docker, waits until it
   answers and shows sample rows, and `make csql` opens CUBRID's SQL shell or runs one statement
@@ -46,25 +57,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Several statements in one text:** With autocommit on, the work of a text such as
   `INSERT ...; SELECT 1` or `SELECT ...; INSERT ...`, which the server leaves uncommitted, is now
   committed once the rows of the first statement are read, or the cursor or connection is closed.
-  A `COMMIT` that fails, or a connection lost before it, raises, also from `close()`; a `commit()` or
-  `rollback()` that the server refuses closes the connection, so that nothing commits the text later ([PR #1405](https://github.com/cubrid-lab/pycubrid/pull/1405)) by @yeongseon.
+  A `COMMIT` that fails, or a connection lost before it, raises, also from `close()`. If the server refuses
+  a `commit()` or `rollback()` and the transaction is still open, the connection is closed, so that nothing
+  commits the text later ([PR #1405](https://github.com/cubrid-lab/pycubrid/pull/1405)) by @yeongseon.
 
 - Unsupported parameter errors now identify the rejected Python type in literal
   and prepared binding, without including SQL or parameter values. The exception
-  class and accepted parameter types are unchanged (#1378, #1379).
+  class and accepted parameter types are unchanged (#1378, [PR #1379](https://github.com/cubrid-lab/pycubrid/pull/1379)) by @mority398.
 
-* **scripts:** reject nonpositive --rows in measurement scripts ([#1451](https://github.com/cubrid-lab/pycubrid/issues/1451)) ([286a0b4](https://github.com/cubrid-lab/pycubrid/commit/286a0b4c2b2f564372ec9d70d0dbaceb9cfd30b2))
-* **scripts:** surface child stderr when measurement subprocess fails ([#1452](https://github.com/cubrid-lab/pycubrid/issues/1452)) ([e1fda1c](https://github.com/cubrid-lab/pycubrid/commit/e1fda1cc989abdf19e05c043d7de9d4545f9311c))
+- **Measurement scripts:** reject a nonpositive `--rows`, and show the error output of a measurement subprocess that fails ([#1451](https://github.com/cubrid-lab/pycubrid/pull/1451), [#1452](https://github.com/cubrid-lab/pycubrid/pull/1452)) by @duneborn.
 
 ### Documentation
 
-* add a five-minute CUBRID walkthrough to the contributing guide ([#1455](https://github.com/cubrid-lab/pycubrid/issues/1455)) ([ec5febb](https://github.com/cubrid-lab/pycubrid/commit/ec5febb18553f9185dd9e54b67cb93749fafa71c))
-* define bounded autonomous contribution pilot ([#1417](https://github.com/cubrid-lab/pycubrid/issues/1417)) ([32a7744](https://github.com/cubrid-lab/pycubrid/commit/32a7744465704dec88ea322fb3eda579a7551715))
-* **examples:** clarify persistent table effects and engine disposal in SQLAlchemy recipe ([#1419](https://github.com/cubrid-lab/pycubrid/issues/1419)) ([5d7cc30](https://github.com/cubrid-lab/pycubrid/commit/5d7cc30e50b303d75f9a6e6f40ade66ee9a79718))
-* link the organization PR review standard ([#1384](https://github.com/cubrid-lab/pycubrid/issues/1384)) ([ee91b08](https://github.com/cubrid-lab/pycubrid/commit/ee91b0871b9e43f25f9cd746c4a4f1783e6d659f))
-* make PR preparation and writing guidance explicit ([#1420](https://github.com/cubrid-lab/pycubrid/issues/1420)) ([fdbf9f4](https://github.com/cubrid-lab/pycubrid/commit/fdbf9f4ed52439d2fece57a2b93ef427896efeb1))
-* reserve good first issues exclusively for human-led contributions ([#1418](https://github.com/cubrid-lab/pycubrid/issues/1418)) ([e955e41](https://github.com/cubrid-lab/pycubrid/commit/e955e41dbb6a79ae7e1a0403b8e3b925e48b1a66))
-* shorten the pull request template ([#1453](https://github.com/cubrid-lab/pycubrid/issues/1453)) ([d268022](https://github.com/cubrid-lab/pycubrid/commit/d268022e5eb7a5c3af6da182175c321b0861cc0f))
+- **First steps for contributors:** CONTRIBUTING has a five-minute CUBRID walkthrough, in English and Korean ([#1455](https://github.com/cubrid-lab/pycubrid/pull/1455)) by @yeongseon.
+
+- **SQLAlchemy example:** explains that its table stays in the database and how to dispose the engine ([#1419](https://github.com/cubrid-lab/pycubrid/pull/1419)) by @AyushX1602.
+
+- **Contribution rules:** clearer pull request guidance and a shorter template, a link to the organization review standard, good first issues reserved for human-led work, and limits for autonomous agents ([#1384](https://github.com/cubrid-lab/pycubrid/pull/1384), [#1417](https://github.com/cubrid-lab/pycubrid/pull/1417), [#1418](https://github.com/cubrid-lab/pycubrid/pull/1418), [#1420](https://github.com/cubrid-lab/pycubrid/pull/1420), [#1453](https://github.com/cubrid-lab/pycubrid/pull/1453)) by @yeongseon.
 
 ## [1.18.0] - 2026-12-05
 
