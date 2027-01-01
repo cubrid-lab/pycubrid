@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+import socket
 import struct
-from unittest.mock import MagicMock
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
 
 import pycubrid
 import pytest
 
+from pycubrid.aio import connect as aio_connect
+from pycubrid.aio.connection import AsyncConnection
 from pycubrid.connection import Connection
 from pycubrid.constants import CUBRIDDataType, CUBRIDStatementType, DataSize
 from pycubrid.cursor import Cursor
@@ -202,7 +206,8 @@ def test_connect_passes_json_deserializer(monkeypatch: pytest.MonkeyPatch) -> No
     assert captured_kwargs["json_deserializer"] is json.loads
 
 
-def test_connection_stores_json_deserializer(socket_queue: list[MagicMock]) -> None:
+def _queue_open_db_socket(socket_queue: list[MagicMock]) -> None:
+    """Queue a mock socket that completes handshake and OPEN_DATABASE."""
     open_db = (
         DEFAULT_CAS_INFO
         + struct.pack(">i", 0)
@@ -222,10 +227,70 @@ def test_connection_stores_json_deserializer(socket_queue: list[MagicMock]) -> N
     sock.recv_into.side_effect = _recv_into
     socket_queue.append(sock)
 
+
+def test_connection_stores_json_deserializer(socket_queue: list[MagicMock]) -> None:
+    _queue_open_db_socket(socket_queue)
+
     conn = Connection("localhost", 33000, "testdb", "dba", "", json_deserializer=json.loads)
 
     assert conn._json_deserializer is json.loads
     assert conn._protocol_version == 8
+
+
+@pytest.mark.parametrize("bad_deserializer", ["json.loads", 123, True, {}])
+def test_non_callable_json_deserializer_fails_before_opening_socket(
+    bad_deserializer: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_connection_mock = MagicMock(side_effect=AssertionError("socket opened"))
+    socket_mock = MagicMock(side_effect=AssertionError("socket created"))
+    monkeypatch.setattr(socket, "create_connection", create_connection_mock)
+    monkeypatch.setattr(socket, "socket", socket_mock)
+
+    with pytest.raises(TypeError, match="json_deserializer must be callable or None"):
+        Connection("localhost", 33000, "testdb", "dba", "", json_deserializer=bad_deserializer)
+    with pytest.raises(TypeError, match="json_deserializer must be callable or None"):
+        pycubrid.connect(database="testdb", json_deserializer=bad_deserializer)
+    with pytest.raises(TypeError, match="json_deserializer must be callable or None"):
+        AsyncConnection(
+            "localhost",
+            33000,
+            "testdb",
+            "dba",
+            "",
+            json_deserializer=bad_deserializer,
+        )
+
+    create_connection_mock.assert_not_called()
+    socket_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_async_connect_rejects_non_callable_json_deserializer_before_opening_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened = AsyncMock(side_effect=AssertionError("stream opened"))
+    monkeypatch.setattr("asyncio.open_connection", opened)
+
+    with pytest.raises(TypeError, match="json_deserializer must be callable or None"):
+        await aio_connect(database="testdb", json_deserializer="json.loads")
+
+    opened.assert_not_called()
+
+
+def test_connection_and_async_connection_accept_none_json_deserializer(
+    socket_queue: list[MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _queue_open_db_socket(socket_queue)
+    conn = Connection("localhost", 33000, "testdb", "dba", "", json_deserializer=None)
+    assert conn._json_deserializer is None
+
+    opened = AsyncMock(side_effect=AssertionError("stream opened"))
+    monkeypatch.setattr("asyncio.open_connection", opened)
+    async_conn = AsyncConnection("localhost", 33000, "testdb", "dba", "", json_deserializer=None)
+    assert async_conn._json_deserializer is None
+    opened.assert_not_called()
 
 
 def test_cursor_threads_json_deserializer_to_packets() -> None:
