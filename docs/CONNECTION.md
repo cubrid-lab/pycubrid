@@ -142,9 +142,9 @@ import pycubrid
 pycubrid.connect(host="localhost", database="demodb", read_timout=30)
 # UnknownConnectionOptionWarning: Unknown connection option ignored by pycubrid:
 # 'read_timout' (did you mean 'read_timeout'?). Supported options: autocommit,
-# connect_timeout, database, decode_collections, enable_timing, fetch_size,
-# host, json_deserializer, no_backslash_escapes, password, port, read_timeout,
-# ssl, user.
+# charset, connect_timeout, database, decode_collections, enable_timing,
+# fetch_size, host, json_deserializer, no_backslash_escapes, password, port,
+# read_timeout, ssl, user.
 ```
 
 The warning is emitted before any socket work, so a mis-spelled option is
@@ -801,9 +801,9 @@ conn = pycubrid.connect(
 )
 ```
 
-#### `OperationalError: Connection is closed`
+#### `InterfaceError: connection is closed`
 
-The connection was closed by the server (session timeout, network interruption, or broker restart). Create a new connection:
+A call was made on a closed connection (for example after `close()`, session timeout, network interruption, or broker restart), raising `InterfaceError: connection is closed`. Create a new connection:
 
 ```python
 conn = pycubrid.connect(host="localhost", port=33000, database="testdb", user="dba")

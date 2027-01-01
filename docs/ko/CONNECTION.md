@@ -140,9 +140,9 @@ import pycubrid
 pycubrid.connect(host="localhost", database="demodb", read_timout=30)
 # UnknownConnectionOptionWarning: Unknown connection option ignored by pycubrid:
 # 'read_timout' (did you mean 'read_timeout'?). Supported options: autocommit,
-# connect_timeout, database, decode_collections, enable_timing, fetch_size,
-# host, json_deserializer, no_backslash_escapes, password, port, read_timeout,
-# ssl, user.
+# charset, connect_timeout, database, decode_collections, enable_timing,
+# fetch_size, host, json_deserializer, no_backslash_escapes, password, port,
+# read_timeout, ssl, user.
 ```
 
 경고는 소켓 작업보다 먼저 발생하므로, 이후 연결 자체가 실패하더라도 철자가
@@ -695,9 +695,9 @@ conn = pycubrid.connect(
 )
 ```
 
-#### `OperationalError: Connection is closed`
+#### `InterfaceError: connection is closed`
 
-서버가 연결을 닫았습니다(세션 타임아웃, 네트워크 중단, 브로커 재시작). 새 연결을 만드세요:
+이미 닫힌 연결(예: `close()` 호출 후, 세션 타임아웃, 네트워크 중단, 브로커 재시작)에서 작업을 시도하면 `InterfaceError: connection is closed`가 발생합니다. 새 연결을 만드세요:
 
 ```python
 conn = pycubrid.connect(host="localhost", port=33000, database="testdb", user="dba")
