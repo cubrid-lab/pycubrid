@@ -3840,7 +3840,7 @@ MY_TYPE = DBAPIType("MY_TYPE", frozenset({1, 2, 3}))
 
 # Comparison with integer type codes
 assert MY_TYPE == 1      # True — 1 is in the set
-assert MY_TYPE == 4      # False — 4 is not in the set
+assert not (MY_TYPE == 4)      # False — 4 is not in the set
 assert MY_TYPE != 4      # True
 
 # Comparison with other DBAPIType instances
