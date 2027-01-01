@@ -1056,7 +1056,8 @@ cur.execute("SELECT 1")
 
 1. **결과 집합에 행이 없음** — 쿼리가 0행을 반환
 2. **이미 소비됨** — 이전 `fetchone()`이나 `fetchall()`이 모든 행을 소비
-3. **비-SELECT 문** — `INSERT`, `UPDATE`, `DELETE`는 행을 만들지 않음
+
+> **참고:** 비-SELECT 문(`INSERT`, `UPDATE`, `DELETE`, DDL) 실행 후 `fetchone()`, `fetchmany()`, `fetchall()`을 호출하면 `None`을 반환하지 **않고**, 결과 집합이 없기 때문에 `InterfaceError: No result set available` 예외를 발생시킵니다.
 
 ```python
 cur.execute("SELECT * FROM users")
