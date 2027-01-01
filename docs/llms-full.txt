@@ -8789,7 +8789,8 @@ cur.execute("SELECT 1")
 
 1. **No rows in result set** — the query returned 0 rows
 2. **Already consumed** — previous `fetchone()` or `fetchall()` consumed all rows
-3. **Non-SELECT statement** — `INSERT`, `UPDATE`, `DELETE` don't produce rows
+
+> **Note:** Calling `fetchone()`, `fetchmany()`, or `fetchall()` after a non-SELECT statement (`INSERT`, `UPDATE`, `DELETE`, DDL) does **not** return `None`; it raises `InterfaceError: No result set available` because the statement does not produce a result set.
 
 ```python
 cur.execute("SELECT * FROM users")
