@@ -105,6 +105,22 @@ make integration CUBRID_TEST_PORT=33522   # any free port; default 33000
   the enforced floor is 95% on full coverage runs, not routine PR smoke.
 - Selection and full versus representative validation: [CI execution policy](docs/CI_POLICY.md).
 
+## Try it on a real CUBRID
+
+Before you change SQL, connections, types or transactions, reproduce the current behavior on a real server. Run the same thing again after the change.
+
+```bash
+make try
+make csql SQL="SELECT VERSION()"
+```
+
+`make try` starts CUBRID in Docker and waits for it. Use `make csql SQL="..."` or a short pycubrid script to reproduce.
+
+- Show the person you work with the command, the CUBRID version and both results, and suggest that they run it themselves.
+- If Docker is not available, say that this was not run. Offline tests do not replace it.
+- Changes to documentation only do not need it.
+- Do not run `make docker-clean` unless the person asks: it deletes their data.
+
 ## Code Conventions
 
 ### Style
