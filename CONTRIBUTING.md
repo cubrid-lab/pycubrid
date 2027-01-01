@@ -135,6 +135,9 @@ image tag and host port:
 
 ```bash
 make docker-up                            # start CUBRID on 127.0.0.1:33000
+make try                                  # also wait, add sample rows if missing, query them
+make csql                                 # open CUBRID's SQL shell (;exit leaves)
+make csql SQL="SELECT VERSION()"          # run one statement
 make docker-down                          # remove container and network, keep the data
 make docker-clean                         # DESTRUCTIVE: also delete the data volumes
 ```

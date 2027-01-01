@@ -1,4 +1,4 @@
-.PHONY: help install doctor tooling-check lint format-check format typecheck security docs-reason-check check verify test mutation integration integration-local integration-tls docker-up docker-down docker-clean docker-fix-db-host clean clean-all release-check agent-eval-check
+.PHONY: help install doctor tooling-check lint format-check format typecheck security docs-reason-check check verify test mutation integration integration-local integration-tls docker-up try csql docker-down docker-clean docker-fix-db-host clean clean-all release-check agent-eval-check
 
 # Every tool runs through the same interpreter, and each can be overridden from the
 # command line or the environment, e.g. `make check PYTHON=.venv/bin/python`.
@@ -153,6 +153,30 @@ integration-tls: ## Run async TLS integration tests (requires SSL=ON broker; see
 docker-up: ## Start CUBRID Docker container (published on 127.0.0.1:CUBRID_TEST_PORT, default 33000)
 	CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) docker compose up -d
 	@echo "CUBRID container starting..."
+
+# try and csql talk only to this lab. The endpoint is spelled out, so an exported
+# CUBRID_TEST_URL or CUBRID_HOST cannot send the sample rows to another server.
+LAB_CSQL = CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) docker compose exec -T cubrid csql -u dba testdb
+TRY_SQL = SELECT id, name, age FROM example_batch_users ORDER BY id
+# $(value) passes SQL on as typed: without it Make would expand a "$" in the statement.
+export LAB_SQL = $(value SQL)
+
+try: ## Start CUBRID, wait until it answers, add sample rows if they are missing and query them
+	@$(PYTHON) -c 'import pycubrid' || { echo "ERROR: run 'make install' in the project environment first" >&2; exit 1; }
+	@$(MAKE) --no-print-directory docker-up
+	@CUBRID_TEST_URL= CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) \
+		CUBRID_TEST_DB=testdb CUBRID_TEST_USER=dba CUBRID_TEST_PASSWORD= $(PYTHON) scripts/wait_for_cubrid.py
+	@$(LAB_CSQL) -c "$(TRY_SQL)" >/dev/null 2>&1 || \
+		CUBRID_HOST=127.0.0.1 CUBRID_PORT=$(CUBRID_TEST_PORT) CUBRID_DATABASE=testdb \
+		CUBRID_USER=dba CUBRID_PASSWORD= $(PYTHON) examples/05_batch.py
+	@$(LAB_CSQL) -c "$(TRY_SQL)"
+
+csql: ## Open CUBRID's own SQL shell on the make docker-up database, or run one statement with SQL="..."
+ifdef SQL
+	@$(LAB_CSQL) -c "$$LAB_SQL"
+else
+	@CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) docker compose exec cubrid csql -u dba testdb
+endif
 
 docker-down: ## Stop and remove the CUBRID container and network; keeps the test data volumes
 	CUBRID_TEST_PORT=$(CUBRID_TEST_PORT) docker compose down
