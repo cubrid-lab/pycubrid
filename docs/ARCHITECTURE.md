@@ -211,7 +211,7 @@ The handshake packet (`ClientInfoExchange`) does NOT use this framing; it uses a
 ```mermaid
 flowchart TD
     wire["Wire Data<br/>[4B size][raw bytes]"]
-    dispatch{"_TYPE_READERS<br/>dict dispatch<br/>O(1) lookup"}
+    dispatch{"_TYPE_METHOD_NAMES<br/>via _resolve_reader()<br/>O(1) lookup"}
     
     wire --> dispatch
     
@@ -228,7 +228,7 @@ flowchart TD
     dispatch -->|"15, 22, 29-32"| datetime["datetime.datetime"]
     dispatch -->|"19"| oid["str (OID)"]
     dispatch -->|"23, 24"| lob["dict (LOB handle)"]
-    dispatch -->|"16-18"| collection["bytes (opaque)"]
+    dispatch -->|"16-18"| collection["bytes (default) or<br/>frozenset / list<br/>(decode_collections=True)"]
 ```
 
 ## Key Design Decisions
@@ -236,8 +236,8 @@ flowchart TD
 - **Pure Python over C extension**: Zero system dependencies ensure the driver runs anywhere Python is available, simplifying deployment and avoiding cross-compilation issues.
 - **CAS protocol v8**: The driver targets the current broker protocol, including JSON-aware parsing paths and modern feature support, without carrying compatibility code for legacy protocol revisions.
 - **`qmark` paramstyle with driver-side binding**: Parameters use `?` placeholders. The driver escapes and interpolates values locally (type-aware escaping for strings, bytes, dates, decimals, None → NULL) before sending the final SQL to the CAS broker. This is not server-side prepared statement binding — the broker receives a complete SQL string. The exception is the opt-in `executemany(..., prepared=True)` (#839), which sends typed host variables with one `PREPARE` and one `EXECUTE_ARRAY` request. This design avoids a protocol round-trip for PREPARE and simplifies the implementation while maintaining injection safety through strict type-dispatch escaping.
-- **Dict-based type dispatch**: Utilizing the `_TYPE_READERS` dictionary provides O(1) lookup performance, ensuring high-speed result parsing compared to iterative conditional checks.
-- **Opaque collection types**: Returning SET, MULTISET, and SEQUENCE types as raw `bytes` avoids the performance overhead and complexity of recursive parsing for features that are rarely used in standard applications.
+- **Dict-based type dispatch**: `_resolve_reader()` looks up the method name in `_TYPE_METHOD_NAMES` in O(1) time, ensuring high-speed result parsing compared to iterative conditional checks.
+- **Opaque collection types by default**: SET, MULTISET, and SEQUENCE columns return raw `bytes` by default to avoid recursive parsing overhead when collections are not needed; passing `decode_collections=True` decodes them into Python containers (`frozenset` for SET, `list` for MULTISET and SEQUENCE).
 - **Identify as JDBC client**: Sending `CLIENT_JDBC=3` during handshake ensures the CAS treats pycubrid with the same stability and feature set as the official JDBC driver.
 
 ## Public API Boundary
