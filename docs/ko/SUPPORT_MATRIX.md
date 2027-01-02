@@ -104,7 +104,7 @@ pycubrid는 모든 버전을 같은 방식으로 디코딩합니다. 아래 차�
 | `Cursor` | ✅ | execute, executemany, fetch*, callproc, description, rowcount |
 | `Cursor.nextset()` | ✅ | 1.2.0부터 (#79) — `NotSupportedError` 발생, CUBRID는 다중 결과 집합이 없음 |
 | 예외 계층 | ✅ | PEP 249 예외 클래스 전체 10종 |
-| `DatabaseError`의 `errno` / `sqlstate` | ✅ | 1.2.0부터 (#71) — SQLSTATE 매핑 19종 |
+| `DatabaseError`의 `errno` / `sqlstate` | ✅ | 1.2.0부터 (#71) — 알려진 CAS 오류 코드를 SQLSTATE 값으로 매핑 (`CAS_ERROR_TO_SQLSTATE`) |
 | 타입 객체 | ✅ | STRING, BINARY, NUMBER, DATETIME, ROWID |
 | 타입 생성자 | ✅ | Date, Time, Timestamp, *FromTicks, Binary |
 | 컨텍스트 매니저 | ✅ | Connection과 Cursor 모두 |
@@ -188,7 +188,7 @@ pycubrid는 모든 버전을 같은 방식으로 디코딩합니다. 아래 차�
 | 기능 | 상태 | 도입 | 비고 |
 |---|---|---|---|
 | `cursor.execute(sql, params)` | ✅ | 1.0.0 | 드라이버 측 리터럴 바인딩. 렌더링된 SQL을 `PREPARE_AND_EXECUTE`로 전송(서버 측 타입 바인딩 없음) — [PARAMETER_BINDING.md](PARAMETER_BINDING.md) 참고 |
-| `cursor.executemany(sql, seq)` | ✅ | 1.0.0 | 비-SELECT DML을 `BatchExecutePacket`으로 배치. SELECT만 행별 루프로 폴백 |
+| `cursor.executemany(sql, seq)` | ✅ | 1.0.0 | `INSERT`, `UPDATE`, `DELETE`, `MERGE`를 `BatchExecutePacket`으로 배치. 그 외 문(`SELECT`, `REPLACE`, `CALL` 등)은 행별 루프로 폴백 |
 | `cursor.executemany_batch(sql_list, auto_commit=None)` | ✅ | 1.0.0 | 단일 왕복 `BatchExecutePacket` |
 | `cursor.callproc(name, params)` | ✅ | 1.0.0 | 저장 프로시저 호출 |
 | `cursor.fetchone() / fetchmany() / fetchall()` | ✅ | 1.0.0 | |
@@ -204,7 +204,7 @@ pycubrid는 모든 버전을 같은 방식으로 디코딩합니다. 아래 차�
 | `Connection.create_lob(BLOB)` | ✅ | 1.0.0 | |
 | `Connection.create_lob(CLOB)` | ✅ | 1.0.0 | |
 | LOB 읽기/쓰기 | ✅ | 1.0.0 | |
-| BLOB/CLOB 컬럼에 `bytes`/`str` 직접 삽입 | ✅ | 1.0.0 | `Lob` 파라미터 바인딩(미지원)보다 권장 |
+| BLOB/CLOB 컬럼에 `bytes`/`str` 직접 삽입 | ✅ | 1.0.0 | 단순 쓰기에 권장. 동기 커서의 `executemany(..., prepared=True)`에서는 오토커밋이 꺼져 있고 같은 연결에서 열린 `Lob`인 경우 `Lob` 파라미터 바인딩 지원 |
 
 ### 성능 최적화
 

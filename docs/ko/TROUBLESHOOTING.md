@@ -1095,7 +1095,7 @@ print(cur.rowcount)  # 삭제된 행 수
 
 ### executemany() 성능
 
-**대량 삽입 등 비-SELECT DML의 경우**, `executemany()`는 각 파라미터 세트를 별도 왕복으로 실행하지 **않습니다**. 각 바인딩 문을 렌더링하고 전체 배치를 하나의 `BatchExecutePacket`으로 보냅니다. `SELECT` 문만 결과 집합 의미론을 보존하기 위해 파라미터별 루프로 폴백합니다. 이미 완성된 서로 다른 SQL 문자열이 있고 하나의 배치 요청으로 보내려면 `executemany_batch()`를 사용하세요:
+**대량 삽입 등 비-SELECT DML의 경우**, `executemany()`는 각 파라미터 세트를 별도 왕복으로 실행하지 **않습니다**. 각 바인딩 문을 렌더링하고 전체 배치를 하나의 `BatchExecutePacket`으로 보냅니다. `INSERT`, `UPDATE`, `DELETE`, `MERGE` 문만 배치로 실행되며, 그 외 문(`SELECT`, `REPLACE`, `CALL` 등)은 파라미터별 루프로 폴백합니다. 이미 완성된 서로 다른 SQL 문자열이 있고 하나의 배치 요청으로 보내려면 `executemany_batch()`를 사용하세요:
 
 ```python
 # 표준 executemany — 비-SELECT DML은 하나의 요청으로 배치

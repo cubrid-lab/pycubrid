@@ -1099,7 +1099,7 @@ print(cur.rowcount)  # Number of deleted rows
 
 ### executemany() Performance
 
-**For bulk inserts and other non-SELECT DML**, `executemany()` does **not** execute each parameter set as a separate round trip. It renders each bound statement and sends the full batch in one `BatchExecutePacket`. Only `SELECT` statements fall back to the per-parameter loop to preserve result-set semantics. Use `executemany_batch()` when you already have distinct SQL strings and want to send them in one batch request:
+**For bulk inserts and other non-SELECT DML**, `executemany()` does **not** execute each parameter set as a separate round trip. It renders each bound statement and sends the full batch in one `BatchExecutePacket`. Only `INSERT`, `UPDATE`, `DELETE`, and `MERGE` are batched; other statements (such as `SELECT`, `REPLACE`, or `CALL`) fall back to the per-parameter loop. Use `executemany_batch()` when you already have distinct SQL strings and want to send them in one batch request:
 
 ```python
 # Standard executemany — non-SELECT DML batches into one request
