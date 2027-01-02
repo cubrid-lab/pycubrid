@@ -91,7 +91,7 @@ def connect(
 
 | Kwarg | 타입 | 기본값 | 설명 |
 |---|---|---|---|
-| `connect_timeout` | `int \| float \| None` | `None` | TCP 연결 타임아웃(초) |
+| `connect_timeout` | `int \| float \| None` | `None` | TCP 연결 타임아웃(초): 해석된 주소마다(동기) 또는 이름 조회와 모든 주소를 함께(비동기). [타임아웃이 제한하는 범위](#what-the-timeouts-bound) 참고 |
 | `read_timeout` | `int \| float \| None` | `None` | 요청 I/O 타임아웃(초): 소켓 작업 하나마다(동기) 또는 요청 왕복 전체마다(비동기). [타임아웃이 제한하는 범위](#what-the-timeouts-bound) 참고 |
 | `fetch_size` | `int` | `100` | 서버 측 가져오기 배치 크기 |
 | `enable_timing` | `bool \| None` | `None` | 드라이버 타이밍 통계 활성화, 또는 `PYCUBRID_ENABLE_TIMING`으로 폴백 |
@@ -107,10 +107,12 @@ SQL 문 전체나 `execute()` 호출 전체의 벽시계 기한이 아니고 서
 
 | 설정 | 동기 드라이버 | 비동기 드라이버 |
 |---|---|---|
-| `connect_timeout` | TCP 연결 시도 하나마다(`socket.create_connection()`), 리다이렉트된 CAS 포트로의 재연결 포함 | `asyncio.open_connection()` 호출 하나마다, 리다이렉트된 CAS 포트로의 재연결 포함 |
+| `connect_timeout` | `socket.create_connection()`에서 해석된 주소 하나마다, 리다이렉트된 CAS 포트로의 재연결 포함(이름 조회 시간은 제외) | 각 `asyncio.open_connection()` 호출의 이름 조회와 해석된 모든 주소를 함께 제한, 리다이렉트된 CAS 포트로의 재연결 포함 |
 | `read_timeout` (연결) | 브로커 핸드셰이크와 `OPEN_DATABASE`의 소켓 송신·수신 호출 하나마다 | 연결 핸드셰이크 전체: 브로커 핸드셰이크, 리다이렉트 재연결, TLS 핸드셰이크, `OPEN_DATABASE`를 합친 시간 |
 | `read_timeout` (요청) | 요청의 소켓 송신·수신 호출 하나마다. 조각마다 타임아웃 안에 계속 도착하는 응답은 전체가 얼마나 걸리든 기다립니다 | 요청 하나의 왕복 전체: 요청을 보내고 완전한 응답을 읽기까지 |
 | TLS 핸드셰이크 | TLS 핸드셰이크 전체(Python `ssl` 모듈이 소켓 타임아웃을 하나의 기한으로 적용): `read_timeout`, 설정하지 않으면 10초 | TLS 핸드셰이크 전체(`ssl_handshake_timeout`): `read_timeout`, 설정하지 않으면 10초 |
+
+호스트 이름이 여러 IP 주소(예: IPv6와 IPv4, 또는 여러 서버)로 해석될 때도 두 드라이버의 `connect_timeout` 동작은 다릅니다. 동기 드라이버에서는 `socket.create_connection()`이 주소마다 타임아웃을 새로 적용하므로 전체 대기 시간은 주소 수에 `connect_timeout`을 곱한 수준(여기에 이름 조회 시간 추가)까지 늘어날 수 있습니다. 비동기 드라이버에서는 하나의 `asyncio.wait_for()`가 이름 조회와 `asyncio.open_connection()` 호출 전체를 감싸므로, 이름 조회나 응답 없는 첫 번째 주소가 `connect_timeout`을 모두 쓰면 뒤의 주소는 시도조차 하지 않습니다.
 
 따라서 같은 `read_timeout`이라도 두 드라이버의 결과가 다를 수 있습니다. 브로커가 응답을
 조각으로 천천히 보내되 조각 사이는 `read_timeout` 안이고 전체는 더 오래 걸리면, 동기
