@@ -73,7 +73,7 @@ Its typed values follow
 - Placeholders are positional `?`. There are **no** named, numeric, or
   pyformat placeholders.
 - The `parameters` argument to `execute()` must be a `Sequence` other than
-  `str`/`bytes`/`bytearray`. Mappings are rejected with `ProgrammingError`
+  `str`/`bytes`/`bytearray`/`memoryview`. Mappings are rejected with `ProgrammingError`
   (`pycubrid/_cursor_common.py:194-197`). The exact message text is
   informative; see
   [Non-Guarantees and Explicit Limits](#non-guarantees-and-explicit-limits).
@@ -106,7 +106,7 @@ implementation; see the fallback restrictions below.
 | `float` (and subclasses) | `float.__repr__(value)` (shortest round-trip form, identical to `str()` of a plain `float`, e.g. `1e+20`), except `-0.0`, sent as `-0.0e0`, and a subnormal value (nonzero, below `sys.float_info.min` in magnitude), sent as the exact product `(m * 2.409919865102884e-181)` of two normal doubles (#988); `nan`/`inf`/`-inf` raise `ProgrammingError` (current message: `"nan and inf are not supported by CUBRID"`) | `_cursor_common.format_parameter` | `tests/test_param_security.py::TestFormatParameterTypes::test_float*`, `::test_numeric_subclass_renders_by_value`; `tests/test_integration_float_literal.py` |
 | `decimal.Decimal` (and subclasses) | Plain fixed-point digits (`format(value, "f")` on the value converted to a plain `Decimal`, unquoted, never E notation); sign, trailing zeros and scale kept; more than 38 literal digits raise `DataError`; `NaN`/`Infinity` raise `ProgrammingError` (current message: `"nan and inf are not supported by CUBRID"`); subclasses raise `ProgrammingError` when the C `decimal` module is unavailable. See [Decimal parameters](#decimal-parameters) and [Numeric subclasses](#numeric-subclasses) | `_cursor_common.format_parameter` | `tests/test_param_security.py::TestFormatParameterTypes::test_decimal*`, `::TestPureDecimalFallback`; `tests/test_parity_integration.py::TestParityDecimalLiterals` |
 | `str` (and subclasses) | Single-quoted literal; escaping per [String Escaping](#string-escaping), applied to a plain `str` copy of the value; NUL (`U+0000`) and Ctrl-Z (`U+001A`, `\x1a`) each raise `ProgrammingError` (current messages: `"string parameter contains null byte"`, `"string parameter contains Ctrl-Z (0x1A) byte"`). See [Text, binary and temporal subclasses](#text-binary-and-temporal-subclasses) | `_cursor_common.format_parameter` / `_cursor_common.escape_string` | `tests/test_param_security.py:27-84`, `::TestStrSubclassEscaping` |
-| `bytes`, `bytearray` (and subclasses) | `X'<hex>'` (lowercase hex, `bytes.hex(value)` / `bytearray.hex(value)`) | `_cursor_common.format_parameter` | `tests/test_param_security.py:104-106, 144-145`, `::TestBinarySubclassRendering` |
+| `bytes`, `bytearray` (and subclasses), `memoryview` | `X'<hex>'` (lowercase hex, `bytes.hex(value)` / `bytearray.hex(value)` / `memoryview.hex(value)`) | `_cursor_common.format_parameter` | `tests/test_param_security.py:104-106, 144-145`, `::TestBinarySubclassRendering` |
 | `datetime.datetime` (naive, and subclasses) | `DATETIME'YYYY-MM-DD HH:MM:SS.mmm'` — year zero-padded to 4 digits; microseconds truncated to milliseconds (`microsecond // 1000`) | `_cursor_common.format_parameter` | `tests/test_param_security.py:124-127`, `::TestTemporalSubclassRendering` |
 | `datetime.datetime` (tz-aware, and subclasses) | `DATETIMETZ'YYYY-MM-DD HH:MM:SS.mmm <tz>'` where `<tz>` is `tzinfo.key` when present (e.g. `Asia/Seoul`; for `fold=1` in a repeated DST hour followed by the abbreviation, or replaced by the offset, see below), otherwise a `±HH:MM` numeric offset. A non-empty `key` must be a plain `str` matching `[A-Za-z0-9_+/-]+`, otherwise `ProgrammingError` (current message: `"time zone key must be an IANA name matching [A-Za-z0-9_+/-]+"`) | `_cursor_common.format_parameter` / `_cursor_common._format_tz` | `tests/test_param_security.py:147-169`, `::TestTzinfoKey` |
 | `datetime.date` (and subclasses) | `DATE'YYYY-MM-DD'` — year zero-padded to 4 digits | `_cursor_common.format_parameter` | `tests/test_param_security.py:116-118`, `::TestTemporalSubclassRendering` |
@@ -355,7 +355,7 @@ messages never contain the value.
 | `float` | `float.__repr__` | DOUBLE (12), IEEE 754 binary64 |
 | `decimal.Decimal` | fixed-point digits | NUMERIC (7), the same fixed-point text with a lone leading `0` dropped (`.5`, `-.05`) and a NUL |
 | `str` | quoted literal | CHAR (1), connection-charset bytes and NUL (unchanged) |
-| `bytes`, `bytearray` | `X'<hex>'` | VARBIT (6), the bytes |
+| `bytes`, `bytearray`, `memoryview` | `X'<hex>'` | VARBIT (6), the bytes |
 | `datetime.datetime`, naive | `DATETIME'…'` | DATETIME (22), seven int16 fields with milliseconds |
 | `datetime.datetime`, aware | `DATETIMETZ'… <tz>'` | DATETIMETZ (31), the seven fields and the same `<tz>` text, without NUL |
 | `datetime.date` | `DATE'…'` | DATE (13), year, month, day and four zero fields |
@@ -372,7 +372,7 @@ Host variables are coerced by the server as host variables, not parsed as SQL
 text, so some results differ from the literal path. Verified on CUBRID 10.2,
 11.0, 11.2 and 11.4 (`tests/test_integration_prepared_wide_types.py`):
 
-- **Empty bytes.** `b""` and `bytearray()` raise `NotSupportedError`: the broker
+- **Empty bytes.** `b""`, `bytearray()`, and empty `memoryview` raise `NotSupportedError`: the broker
   reads a zero-length value as NULL, while the literal `X''` is an empty bit
   string.
 - **Floats.** The literal `1.5` is a NUMERIC literal in CUBRID (only exponent

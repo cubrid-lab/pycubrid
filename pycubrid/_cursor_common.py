@@ -485,6 +485,8 @@ def format_parameter(value: Any, *, no_backslash_escapes: bool = True) -> str:
         return "X'%s'" % bytes.hex(value)
     if issubclass(cls, bytearray):
         return "X'%s'" % bytearray.hex(value)
+    if cls is memoryview:
+        return "X'%s'" % memoryview.hex(value)
     _check_temporal_subclass(cls)
     # Dates and times are built from their integer fields, read through the
     # base-class descriptors, instead of strftime(): a subclass can override
@@ -588,7 +590,9 @@ def _parameter_values(parameters: Sequence[Any]) -> Sequence[Any]:
         return list(parameters)
     # typing.Sequence checks type(obj), not __class__; collections.abc.Sequence
     # would accept an object that only claims a sequence type through __class__.
-    if isinstance(parameters, Sequence) and not isinstance(parameters, (str, bytes, bytearray)):
+    if isinstance(parameters, Sequence) and not isinstance(
+        parameters, (str, bytes, bytearray, memoryview)
+    ):
         return list(parameters)
     raise ProgrammingError("parameters must be a sequence")
 

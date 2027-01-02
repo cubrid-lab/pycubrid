@@ -173,18 +173,21 @@ def TimestampFromTicks(ticks: float) -> datetime.datetime:
     return datetime.datetime.fromtimestamp(ticks)
 
 
-def Binary(value: bytes | bytearray | str) -> bytes:
+def Binary(value: bytes | bytearray | memoryview | str) -> bytes:
     """Construct a binary value.
 
-    Accepts ``bytes``, ``bytearray``, or ``str`` (encoded as UTF-8).
+    Accepts ``bytes``, ``bytearray``, ``memoryview``, or ``str`` (encoded as UTF-8).
     """
     if isinstance(value, bytes):
         return value
-    if isinstance(value, bytearray):
+    if isinstance(value, (bytearray, memoryview)):
         return bytes(value)
     if isinstance(value, str):
         return value.encode("utf-8")
-    msg = f"Binary() argument must be bytes, bytearray, or str, not {type(value).__name__}"
+    msg = (
+        f"Binary() argument must be bytes, bytearray, memoryview, or str, "
+        f"not {type(value).__name__}"
+    )
     raise TypeError(msg)
 
 
@@ -225,7 +228,7 @@ class _Collection:
         # overridden to keep instances immutable, and __init__ runs again
         # whenever someone calls instance.__init__(...) directly, which must
         # not be able to mutate an existing instance (#568 review).
-        if isinstance(elements, (str, bytes, bytearray)):
+        if isinstance(elements, (str, bytes, bytearray, memoryview)):
             raise TypeError(
                 f"{cls.__name__}() takes an iterable of elements, not a single "
                 f"{type(elements).__name__}; wrap it in a list"
