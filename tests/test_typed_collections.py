@@ -83,7 +83,7 @@ class TestConstruction:
         assert hash(value) == original_hash
 
     @pytest.mark.parametrize("kind", [Set, Multiset, Sequence])
-    @pytest.mark.parametrize("single", ["ab", b"ab", bytearray(b"ab")])
+    @pytest.mark.parametrize("single", ["ab", b"ab", bytearray(b"ab"), memoryview(b"ab")])
     def test_rejects_a_single_string_or_bytes(self, kind: Any, single: object) -> None:
         with pytest.raises(TypeError, match="iterable of elements"):
             kind(single)
