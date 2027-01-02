@@ -1972,7 +1972,7 @@ PEP 249 type objects for comparing `cursor.description` type codes:
 | `STRING`    | String types | `CHAR`, `STRING`, `NCHAR`, `VARNCHAR`, `ENUM`, `CLOB`, `JSON` |
 | `BINARY`    | Binary types | `BIT`, `VARBIT`, `BLOB` |
 | `NUMBER`    | Numeric types | `SHORT`, `INT`, `BIGINT`, `FLOAT`, `DOUBLE`, `NUMERIC`, `MONETARY` |
-| `DATETIME`  | Date/time types | `DATE`, `TIME`, `DATETIME`, `TIMESTAMP` |
+| `DATETIME`  | Date/time types | `DATE`, `TIME`, `DATETIME`, `TIMESTAMP`, `TIMESTAMPTZ`, `TIMESTAMPLTZ`, `DATETIMETZ`, `DATETIMELTZ` |
 | `ROWID`     | Row ID types | `OBJECT` |
 
 ```python

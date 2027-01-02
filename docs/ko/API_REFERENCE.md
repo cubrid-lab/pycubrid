@@ -1886,7 +1886,7 @@ pycubrid.get_error_description(-99999)  # None
 | `STRING`    | 문자열 타입   | `CHAR`, `STRING`, `NCHAR`, `VARNCHAR`, `ENUM`, `CLOB`, `JSON` |
 | `BINARY`    | 바이너리 타입 | `BIT`, `VARBIT`, `BLOB` |
 | `NUMBER`    | 숫자 타입     | `SHORT`, `INT`, `BIGINT`, `FLOAT`, `DOUBLE`, `NUMERIC`, `MONETARY` |
-| `DATETIME`  | 날짜/시간 타입 | `DATE`, `TIME`, `DATETIME`, `TIMESTAMP` |
+| `DATETIME`  | 날짜/시간 타입 | `DATE`, `TIME`, `DATETIME`, `TIMESTAMP`, `TIMESTAMPTZ`, `TIMESTAMPLTZ`, `DATETIMETZ`, `DATETIMELTZ` |
 | `ROWID`     | 행 ID 타입    | `OBJECT` |
 
 ```python
