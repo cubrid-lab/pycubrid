@@ -107,7 +107,7 @@ upstream link, is in `tests/helpers/version_matrix.py`.
 | `Cursor` | ✅ | execute, executemany, fetch*, callproc, description, rowcount |
 | `Cursor.nextset()` | ✅ | Since 1.2.0 (#79) — raises `NotSupportedError`; CUBRID has no multiple result sets |
 | Exception hierarchy | ✅ | All 10 PEP 249 exception classes |
-| `errno` / `sqlstate` on `DatabaseError` | ✅ | Since 1.2.0 (#71) — 19 SQLSTATE mappings |
+| `errno` / `sqlstate` on `DatabaseError` | ✅ | Since 1.2.0 (#71) — maps known CAS error codes to SQLSTATE values (`CAS_ERROR_TO_SQLSTATE`) |
 | Type objects | ✅ | STRING, BINARY, NUMBER, DATETIME, ROWID |
 | Type constructors | ✅ | Date, Time, Timestamp, *FromTicks, Binary |
 | Context managers | ✅ | Both Connection and Cursor |
@@ -191,7 +191,7 @@ upstream link, is in `tests/helpers/version_matrix.py`.
 | Feature | Status | Since | Notes |
 |---|---|---|---|
 | `cursor.execute(sql, params)` | ✅ | 1.0.0 | Driver-side literal binding; the rendered SQL is sent with `PREPARE_AND_EXECUTE` (no server-side typed binding) — see [PARAMETER_BINDING.md](PARAMETER_BINDING.md) |
-| `cursor.executemany(sql, seq)` | ✅ | 1.0.0 | Batches non-SELECT DML via `BatchExecutePacket`; only SELECT falls back to the per-row loop |
+| `cursor.executemany(sql, seq)` | ✅ | 1.0.0 | Batches `INSERT`, `UPDATE`, `DELETE`, and `MERGE` via `BatchExecutePacket`; other statements (such as `SELECT`, `REPLACE`, `CALL`) fall back to the per-row loop |
 | `cursor.executemany_batch(sql_list, auto_commit=None)` | ✅ | 1.0.0 | Single round-trip `BatchExecutePacket` |
 | `cursor.callproc(name, params)` | ✅ | 1.0.0 | Stored procedure invocation |
 | `cursor.fetchone() / fetchmany() / fetchall()` | ✅ | 1.0.0 | |
@@ -207,7 +207,7 @@ upstream link, is in `tests/helpers/version_matrix.py`.
 | `Connection.create_lob(BLOB)` | ✅ | 1.0.0 | |
 | `Connection.create_lob(CLOB)` | ✅ | 1.0.0 | |
 | LOB read/write | ✅ | 1.0.0 | |
-| Insert `bytes`/`str` directly into BLOB/CLOB columns | ✅ | 1.0.0 | Recommended over `Lob` parameter binding (which is not supported) |
+| Insert `bytes`/`str` directly into BLOB/CLOB columns | ✅ | 1.0.0 | Recommended for simple writes; sync `executemany(..., prepared=True)` also supports `Lob` parameter binding |
 
 ### Performance Optimisations
 
