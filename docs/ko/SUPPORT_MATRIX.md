@@ -124,7 +124,7 @@ pycubrid는 모든 버전을 같은 방식으로 디코딩합니다. 아래 차�
 | 스키마 getter | ✅ | 1.0.0 | 원시 `GetSchemaPacket`; 기존 위치 인자 유지 |
 | 소유권이 있는 스키마 행 | ✅ | 1.8.0 (#456) | 동기/비동기 `fetch_schema_info()` / `close_schema_info()`, 키워드 전용 `arg2=None`; #457 실서버 행렬은 10.2/11.4에서 CLASS/VCLASS/ATTRIBUTE/CONSTRAINT/PRIMARY_KEY/IMPORTED_KEYS/EXPORTED_KEYS를 검증하며 네이티브 동등성이나 다른 스키마 코드는 인증하지 않음 |
 | 듀얼스택 주소 폴백 (동기) | ✅ | 1.0.0 | `getaddrinfo` IPv4/IPv6 순회 |
-| 듀얼스택 주소 폴백 (비동기) | ✅ | 1.2.0 (#83) | 비동기 대응 |
+| 듀얼스택 주소 폴백 (비동기) | ✅ | 1.2.0 (#83) | 비동기 대응; `connect_timeout`이 이름 조회와 모든 주소를 함께 제한하므로 첫 주소가 응답하지 않으면 폴백 전에 타임아웃될 수 있음 |
 | 명시적 연결 복구 | ✅ | 1.2.0 (#70); 1.8.0 (#471, #485) | `ping(reconnect=True)`는 연결 끊김, 음수 `CHECK_CAS`(CAS–DB 링크 장애) 또는 검사 중 전송/프로토콜 오류 후 재접속할 수 있음; `CAS_INFO[0]=0`은 OUT_TRAN이며 세션을 유지함. 다음 요청 전에 OUT_TRAN 세션을 `CHECK_CAS`로 확인하고, 검사가 실패할 때만(CAS 재시작, broker reset, CHANGE CLIENT) SQL 재실행 없이 한 번 재접속함(#485). 자동 이스케이프 모드는 새 물리 세션마다 감지하고 명시적 모드는 유지하며, 감지 실패 시 `False` 반환. 이전 세대에서 바인딩한 비동기 파라미터 SQL은 전송 전 거부. 동적 `SET` 또는 이기종 페일오버 보장은 아님. |
 | 알 수 없는 옵션 보고 | ✅ | 1.8.0 (#377) | 인식하지 못한 연결 키워드는 무시되지만 `UnknownConnectionOptionWarning`을 냅니다(철자 제안 포함). `warnings.simplefilter("error", ...)`로 오류로 올릴 수 있습니다 |
 
