@@ -204,7 +204,7 @@ pycubrid는 모든 버전을 같은 방식으로 디코딩합니다. 아래 차�
 | `Connection.create_lob(BLOB)` | ✅ | 1.0.0 | |
 | `Connection.create_lob(CLOB)` | ✅ | 1.0.0 | |
 | LOB 읽기/쓰기 | ✅ | 1.0.0 | |
-| BLOB/CLOB 컬럼에 `bytes`/`str` 직접 삽입 | ✅ | 1.0.0 | 단순 쓰기에 권장. 동기 커서의 `executemany(..., prepared=True)`에서도 `Lob` 파라미터 바인딩 지원 |
+| BLOB/CLOB 컬럼에 `bytes`/`str` 직접 삽입 | ✅ | 1.0.0 | 단순 쓰기에 권장. 동기 커서의 `executemany(..., prepared=True)`에서는 오토커밋이 꺼져 있고 같은 연결에서 열린 `Lob`인 경우 `Lob` 파라미터 바인딩 지원 |
 
 ### 성능 최적화
 

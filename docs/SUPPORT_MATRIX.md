@@ -207,7 +207,7 @@ upstream link, is in `tests/helpers/version_matrix.py`.
 | `Connection.create_lob(BLOB)` | ✅ | 1.0.0 | |
 | `Connection.create_lob(CLOB)` | ✅ | 1.0.0 | |
 | LOB read/write | ✅ | 1.0.0 | |
-| Insert `bytes`/`str` directly into BLOB/CLOB columns | ✅ | 1.0.0 | Recommended for simple writes; sync `executemany(..., prepared=True)` also supports `Lob` parameter binding |
+| Insert `bytes`/`str` directly into BLOB/CLOB columns | ✅ | 1.0.0 | Recommended for simple writes; sync `executemany(..., prepared=True)` also supports `Lob` parameter binding when autocommit is off and the `Lob` is open on the same connection |
 
 ### Performance Optimisations
 
