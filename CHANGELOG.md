@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.19.1] - 2027-01-02
+
+### Performance
+
+* measure and reduce temporary copies in prepared CHAR validation ([#1389](https://github.com/cubrid-lab/pycubrid/issues/1389)) ([6029ea4](https://github.com/cubrid-lab/pycubrid/commit/6029ea47db46e82c30cc0f88817a134a061009f9))
+
+### Documentation
+
+* add shared commands to try changes on a real CUBRID ([#1462](https://github.com/cubrid-lab/pycubrid/issues/1462)) ([4ec3935](https://github.com/cubrid-lab/pycubrid/commit/4ec3935f03a0d91867059997aa13ddc12e0d4211))
+* **api:** document that nextset() raises NotSupportedError ([#1465](https://github.com/cubrid-lab/pycubrid/issues/1465)) ([054ac31](https://github.com/cubrid-lab/pycubrid/commit/054ac3192cc168b1850d8f0490c52cf3e642050e))
+* **api:** list all four time zone types in DATETIME type object row ([#1474](https://github.com/cubrid-lab/pycubrid/issues/1474)) ([50e6113](https://github.com/cubrid-lab/pycubrid/commit/50e6113f076be1a4c5bb42d47287be60e058bc37))
+* ask agents to report problems outside their task ([#1466](https://github.com/cubrid-lab/pycubrid/issues/1466)) ([cf16eee](https://github.com/cubrid-lab/pycubrid/commit/cf16eee035fff60e9add7211c82eb82335d71e94))
+* ask agents to test on a real CUBRID and file what they find ([#1469](https://github.com/cubrid-lab/pycubrid/issues/1469)) ([591809e](https://github.com/cubrid-lab/pycubrid/commit/591809e2429198df3710d638a27dbd782a6bbc16))
+* distinguish issue difficulty from estimated size ([#1476](https://github.com/cubrid-lab/pycubrid/issues/1476)) ([8690c4e](https://github.com/cubrid-lab/pycubrid/commit/8690c4e813a5413f724434d79af09e88adf7cd80)), refs [#1475](https://github.com/cubrid-lab/pycubrid/issues/1475)
+* document Cursor and AsyncCursor fetch_size property ([#1459](https://github.com/cubrid-lab/pycubrid/issues/1459)) ([e3ae91a](https://github.com/cubrid-lab/pycubrid/commit/e3ae91adc9b710885a5fe7515115acdd50d038b8))
+* explain connect_timeout behavior with multiple IP addresses ([#1478](https://github.com/cubrid-lab/pycubrid/issues/1478)) ([088f86b](https://github.com/cubrid-lab/pycubrid/commit/088f86b410681d092cc8331473e9006b31b023dc))
+* fix closed connection error heading and option list ([#1458](https://github.com/cubrid-lab/pycubrid/issues/1458)) ([746c0fc](https://github.com/cubrid-lab/pycubrid/commit/746c0fcef4a0507f81524002a5edfcc7d6f344f4))
+* include NOT NULL name column in duplicate key example ([#1480](https://github.com/cubrid-lab/pycubrid/issues/1480)) ([331d072](https://github.com/cubrid-lab/pycubrid/commit/331d072da4a8aae05463c398034aae427a6b34b3))
+* say what agents must check and show before a claim ([#1471](https://github.com/cubrid-lab/pycubrid/issues/1471)) ([987df24](https://github.com/cubrid-lab/pycubrid/commit/987df2463d610f3a550507fe59261ea4689c3d00))
+* shorten AGENTS.md and move detailed rules to guides ([#1472](https://github.com/cubrid-lab/pycubrid/issues/1472)) ([8e6d3c6](https://github.com/cubrid-lab/pycubrid/commit/8e6d3c6bb0df908c9539fa744bc7a1e45831afbc))
+* show a draft for problems outside cubrid-lab ([#1477](https://github.com/cubrid-lab/pycubrid/issues/1477)) ([e5b6c27](https://github.com/cubrid-lab/pycubrid/commit/e5b6c279967a8cbd4fae2f6af2eff48d80de6406))
+* **troubleshooting:** clarify fetchone() raises InterfaceError after non-SELECT ([#1464](https://github.com/cubrid-lab/pycubrid/issues/1464)) ([bb36083](https://github.com/cubrid-lab/pycubrid/commit/bb360830ba3a660059b43750311752eb1f6cdcaf))
+* **types:** fix failing DBAPIType assertion in TYPES.md ([#1456](https://github.com/cubrid-lab/pycubrid/issues/1456)) ([d7c4037](https://github.com/cubrid-lab/pycubrid/commit/d7c403730dfe6c88127651eb4c24777a99632f53))
+* update type dispatch names and collection decoding in architecture guide ([#1479](https://github.com/cubrid-lab/pycubrid/issues/1479)) ([53862e0](https://github.com/cubrid-lab/pycubrid/commit/53862e0c7f9bc63829c5dd91f301b8f0bb162342))
+
 ## [1.19.0] - 2027-01-01
 
 This release adds `AsyncConnection.terminate()` and fixes work that autocommit left uncommitted after a stored procedure call or a text of several statements. If you use autocommit, read the Upgrade notes: these fixes change when results end, what `rollback()` undoes and when `close()` can raise.
