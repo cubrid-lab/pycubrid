@@ -707,8 +707,14 @@ conn = pycubrid.connect(database="testdb")
 cur = conn.cursor()
 
 try:
-    cur.execute("INSERT INTO users (email) VALUES (?)", ["duplicate@example.com"])
-    cur.execute("INSERT INTO users (email) VALUES (?)", ["duplicate@example.com"])
+    cur.execute(
+        "INSERT INTO users (name, email) VALUES (?, ?)",
+        ["Alice", "duplicate@example.com"],
+    )
+    cur.execute(
+        "INSERT INTO users (name, email) VALUES (?, ?)",
+        ["Bob", "duplicate@example.com"],
+    )
     conn.commit()
 except pycubrid.IntegrityError as e:
     print(f"Duplicate key: {e.msg}")
