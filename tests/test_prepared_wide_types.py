@@ -179,11 +179,25 @@ def test_bytes_and_bytearray_are_varbit() -> None:
     assert type(_encode_prepared_scalar(bytearray(b"ab")).payload) is bytes
 
 
-@pytest.mark.parametrize("value", [b"", bytearray()])
-def test_empty_bytes_cannot_be_sent(value: bytes | bytearray) -> None:
+def test_memoryview_is_varbit() -> None:
+    assert _pair(memoryview(b"ab")) == (6, b"ab")
+    assert _pair(memoryview(b"abcd").cast("H")) == (6, b"abcd")
+    assert _pair(memoryview(b"abcd")[::2]) == (6, b"ac")
+    assert type(_encode_prepared_scalar(memoryview(b"ab")).payload) is bytes
+
+
+@pytest.mark.parametrize("value", [b"", bytearray(), memoryview(b"")])
+def test_empty_bytes_cannot_be_sent(value: bytes | bytearray | memoryview) -> None:
     # X'' is valid SQL, but a zero-length bind arrives as NULL.
     with pytest.raises(NotSupportedError):
         _encode_prepared_scalar(value)
+
+
+def test_encode_prepared_rows_rejects_memoryview_as_sequence() -> None:
+    with pytest.raises(ProgrammingError, match="seq_of_parameters must be an iterable"):
+        _prepared_binding._encode_prepared_rows(memoryview(b"ab"), "utf-8")
+    with pytest.raises(ProgrammingError, match="rows\\[0\\]: parameters must be a sequence"):
+        _prepared_binding._encode_prepared_rows([memoryview(b"ab")], "utf-8")
 
 
 # -- subclasses and forged types --------------------------------------------

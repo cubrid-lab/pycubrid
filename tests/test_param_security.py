@@ -439,6 +439,20 @@ class TestFormatParameterTypes:
     def test_bytearray_hex(self, cursor: object) -> None:
         assert _format_parameter(cursor, bytearray(b"\xca\xfe")) == "X'cafe'"
 
+    def test_memoryview_hex(self, cursor: object) -> None:
+        assert _format_parameter(cursor, memoryview(b"\xca\xfe")) == "X'cafe'"
+        assert _format_parameter(cursor, memoryview(b"")) == "X''"
+
+    def test_memoryview_multibyte_and_sliced_hex(self, cursor: object) -> None:
+        assert _format_parameter(cursor, memoryview(b"abcd").cast("H")) == "X'61626364'"
+        assert _format_parameter(cursor, memoryview(b"abcd")[::2]) == "X'6163'"
+
+    def test_memoryview_rejected_as_parameter_sequence(self) -> None:
+        from pycubrid._cursor_common import _parameter_values
+
+        with pytest.raises(ProgrammingError, match="parameters must be a sequence"):
+            _parameter_values(memoryview(b"ab"))
+
     def test_datetime_tz_iana(self, cursor: object) -> None:
         from zoneinfo import ZoneInfo
 

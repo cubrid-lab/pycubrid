@@ -223,6 +223,22 @@ class TestConstructors:
         assert isinstance(b, bytes)
         assert b == b"\xab\xcd"
 
+    def test_binary_from_memoryview(self) -> None:
+        b = Binary(memoryview(b"\xab\xcd"))
+        assert isinstance(b, bytes)
+        assert b == b"\xab\xcd"
+
+    def test_binary_from_memoryview_multibyte_and_sliced(self) -> None:
+        mv_multibyte = memoryview(b"abcd").cast("H")
+        b_multibyte = Binary(mv_multibyte)
+        assert isinstance(b_multibyte, bytes)
+        assert b_multibyte == b"abcd"
+
+        mv_sliced = memoryview(b"abcd")[::2]
+        b_sliced = Binary(mv_sliced)
+        assert isinstance(b_sliced, bytes)
+        assert b_sliced == b"ac"
+
     def test_binary_from_str(self) -> None:
         b = Binary("hello")
         assert isinstance(b, bytes)

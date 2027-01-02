@@ -182,10 +182,12 @@ def _encode_prepared_scalar(value: Any, encoding: str = "utf-8") -> _PreparedSca
         elif text.startswith("-0."):
             text = "-" + text[2:]
         return _PreparedScalar(CUBRIDDataType.NUMERIC, text.encode("ascii") + b"\x00")
-    if issubclass(cls, (bytes, bytearray)):
+    if issubclass(cls, (bytes, bytearray)) or cls is memoryview:
         # The unbound slice copies the stored bytes; no overridden method
         # (__bytes__, __buffer__) runs (#528).
-        if issubclass(cls, bytes):
+        if cls is memoryview:
+            data = bytes(value)
+        elif issubclass(cls, bytes):
             data = bytes.__getitem__(value, slice(None))
         else:
             data = bytes(bytearray.__getitem__(value, slice(None)))
@@ -535,7 +537,7 @@ def _encode_prepared_rows(
     for values it does not handle. A rejected value names its position as
     ``rows[i][j]`` in the message and never echoes the value.
     """
-    if isinstance(seq_of_parameters, (str, bytes, bytearray)):
+    if isinstance(seq_of_parameters, (str, bytes, bytearray, memoryview)):
         raise ProgrammingError("seq_of_parameters must be an iterable of parameter sequences")
     try:
         iterator = iter(seq_of_parameters)
@@ -546,7 +548,7 @@ def _encode_prepared_rows(
     encoded_rows: list[tuple[_PreparedBinding, ...]] = []
     width: int | None = None
     for i, row in enumerate(iterator):
-        if not isinstance(row, Sequence) or isinstance(row, (str, bytes, bytearray)):
+        if not isinstance(row, Sequence) or isinstance(row, (str, bytes, bytearray, memoryview)):
             raise ProgrammingError(f"rows[{i}]: parameters must be a sequence")
         values = list(row)
         if width is None:
